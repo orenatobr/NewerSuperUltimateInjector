@@ -26,6 +26,15 @@ internal static class UiSelfTest
             var n64 = Path.Combine(dir, "Hero 64 (USA).z64");
             File.WriteAllBytes(n64, Synthetic.N64Rom(0x30000));
 
+            // Going GBA -> N64 -> GBA must leave the window in GBA mode (it stayed in N64: the radio button's event arrived while the
+            // other one still looked checked).
+            foreach (var system in new[] { GameSystem.N64, GameSystem.Gba, GameSystem.N64, GameSystem.Gba })
+            {
+                w.Pick(system);
+                await Task.Delay(400); await Pump();
+                Shot(w, $"switch-{system}");
+                Check($"picking {system} shows {system}'s mode and panel", w.ActiveMode == system && w.SavePanelShown == (system == GameSystem.Gba));
+            }
             w.Pick(GameSystem.Gba);
             await Pump();
             // a picture alone (no ROM yet) already shows in the preview

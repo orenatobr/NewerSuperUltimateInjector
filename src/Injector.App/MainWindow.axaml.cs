@@ -36,7 +36,10 @@ public sealed partial class MainWindow : Window
     private CancellationTokenSource? _preview;
     private readonly BannerAnimator _animator;
 
-    private GameSystem Mode => ModeN64.IsChecked == true ? GameSystem.N64 : GameSystem.Gba;
+    // Set by the radio button that was just checked: when its event runs the other button may still look checked, so the mode
+    // cannot be read back from the buttons (going back to GBA kept N64).
+    private GameSystem _mode = GameSystem.Gba;
+    private GameSystem Mode => _mode;
 
     public MainWindow()
     {
@@ -50,8 +53,8 @@ public sealed partial class MainWindow : Window
         SaveCombo.SelectedIndex = 0;
         SettingsBox.Text = _defaultSettings;
 
-        ModeGba.IsCheckedChanged += (_, _) => { if (ModeGba.IsChecked == true) SwitchMode(); };
-        ModeN64.IsCheckedChanged += (_, _) => { if (ModeN64.IsChecked == true) SwitchMode(); };
+        ModeGba.IsCheckedChanged += (_, _) => { if (ModeGba.IsChecked == true) SwitchMode(GameSystem.Gba); };
+        ModeN64.IsCheckedChanged += (_, _) => { if (ModeN64.IsChecked == true) SwitchMode(GameSystem.N64); };
         AboutButton.Click += async (_, _) => await new AboutWindow().ShowDialog(this);
         RomBrowse.Click += async (_, _) => await BrowseRomAsync();
         OutBrowse.Click += async (_, _) => await BrowseOutputAsync();
@@ -74,7 +77,7 @@ public sealed partial class MainWindow : Window
         _loading = true;
         if (_settings.Mode == "n64") ModeN64.IsChecked = true;
         _loading = false;
-        SwitchMode();
+        SwitchMode(_settings.Mode == "n64" ? GameSystem.N64 : GameSystem.Gba);
         _ = SetLabelFolderAsync(_settings.LabelFolder is { } lf && Directory.Exists(lf) ? lf : null);
     }
 
@@ -109,10 +112,11 @@ public sealed partial class MainWindow : Window
 
     // ---- mode ----------------------------------------------------------------------------------------------------
 
-    private void SwitchMode()
+    private void SwitchMode(GameSystem mode)
     {
         _loading = true;
-        var gba = Mode == GameSystem.Gba;
+        _mode = mode;
+        var gba = mode == GameSystem.Gba;
         _settings.Mode = gba ? "gba" : "n64";
         _romPath = null; _gba = null; _n64 = null; _titleEdited = _outEdited = false;
         UseDefaultSettings(N64Settings.Build());
@@ -473,5 +477,7 @@ public sealed partial class MainWindow : Window
     internal void SetCartridge(bool on) => Cartridge.IsChecked = on;
     internal bool PictureFromFolder => _picture is not null && _pictureFromFolder;
     internal Task UseLabelFolderAsync(string? folder) => SetLabelFolderAsync(folder);
+    internal GameSystem ActiveMode => Mode;
+    internal bool SavePanelShown => SavePanel.IsVisible && !N64Panel.IsVisible;
     internal bool IconShown => IconPreview.Source is not null && BannerPreview.Source is not null;
 }
