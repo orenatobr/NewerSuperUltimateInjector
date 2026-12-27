@@ -71,17 +71,31 @@ public static class CartridgeBanner
         public int PlateStart { get; set; }
 
         /// <summary>Adds a convex polygon (counter-clockwise seen from where <paramref name="facing"/> points) as a fan.</summary>
-        public void Polygon(IReadOnlyList<Vertex> corners, Vector3 facing)
+        public void Polygon(IReadOnlyList<Vertex> corners, Vector3 facing) => Face([.. corners.Select(Add)], facing);
+
+        private readonly Dictionary<Vertex, int> known = [];
+
+        /// <summary>
+        /// Adds a vertex and returns its index, to build faces that share vertices. A vertex that is exactly like one that is already
+        /// there is not added again: the shading is in the texture, so two such vertices cannot be told apart.
+        /// </summary>
+        public int Add(Vertex vertex)
         {
-            var normal = Vector3.Cross(Pos(corners[1]) - Pos(corners[0]), Pos(corners[2]) - Pos(corners[0]));
+            if (known.TryGetValue(vertex, out var index)) return index;
+            Vertices.Add(vertex);
+            return known[vertex] = Vertices.Count - 1;
+        }
+
+        /// <summary>Adds a convex face on vertices that are already there, wound so that it is seen from where <paramref name="facing"/> points.</summary>
+        public void Face(IReadOnlyList<int> corners, Vector3 facing)
+        {
+            var normal = Vector3.Cross(Pos(Vertices[corners[1]]) - Pos(Vertices[corners[0]]), Pos(Vertices[corners[2]]) - Pos(Vertices[corners[0]]));
             var list = normal.LengthSquared() > 0 && Vector3.Dot(normal, facing) < 0 ? corners.Reverse().ToList() : corners.ToList();
-            var first = (byte)Vertices.Count;
-            Vertices.AddRange(list);
             for (var i = 1; i + 1 < list.Count; i++)
             {
-                Indices.Add(first);
-                Indices.Add((byte)(first + i));
-                Indices.Add((byte)(first + i + 1));
+                Indices.Add((byte)list[0]);
+                Indices.Add((byte)list[i]);
+                Indices.Add((byte)list[i + 1]);
             }
         }
 
@@ -91,11 +105,13 @@ public static class CartridgeBanner
     /// <summary>
     /// The outline and label of a cartridge: convex front pieces, the outline to extrude, the label rectangle and the depth. The
     /// pieces from <c>DarkFrom</c> on get the darker plastic, <c>Marks</c> are thin dark rectangles on the front (centre x, centre y,
-    /// half width, half height).
+    /// half width, half height) and <c>Decals</c> are convex polygons painted on it. The label sits in a recess <c>Recess</c> deep
+    /// with its corners cut by <c>Chamfer</c>; <c>Bevel</c> is the width of the lit and shaded strips along the edge.
     /// </summary>
     private sealed record Shape(
         Vector2[][] Pieces, Vector2[] Outline, Vector2 LabelCenter, Vector2 LabelSize, float Depth, float ConnectorY,
-        Vector4[]? Marks = null, float Frame = 0.45f, int FrameCell = CellDark, int DarkFrom = 1, Vector4 Back = default, Vector4[]? BackMarks = null, Vector4? BackColumn = null, int MarkCell = CellDark);
+        float Recess, float Chamfer, float Bevel,
+        Vector4[]? Marks = null, Vector2[][]? Decals = null, int DarkFrom = 1, Vector4 Back = default, Vector4[]? BackMarks = null, Vector4? BackColumn = null, int MarkCell = CellDark);
 
     private static Shape ShapeOf(CartridgeKind kind) => kind == CartridgeKind.Gba
         // GBA cartridge (65 x 35 x 8 mm, 24 x 13 x 3 here), measured on two photos of a real one: a flange across the top (full width,
@@ -115,10 +131,9 @@ public static class CartridgeBanner
                 new(-11.1f, -2.2f), new(-11.1f, -6.1f),
             ],
             new Vector2(0, -0.69f), new Vector2(17.2f, 8.6f), 3.0f, -6.5f,
-            // the recessed band of the name across the flange and the notch under the label
-            Marks: [new(0, 4.56f, 5.45f, 0.6f), new(0, -5.9f, 1.2f, 0.3f)],
-            MarkCell: CellSide,
-            Frame: 0.25f,
+            Recess: 0.25f, Chamfer: 0.35f, Bevel: 0.2f,
+            // the curved band above the label (wider than the label's half, a crescent of the flange) and the chevron under it
+            Decals: [Arc(0, 3.95f, 8.2f, 1.45f), [new(-2.3f, -5.4f), new(2.3f, -5.4f), new(0, -6.2f)]],
             DarkFrom: 99,
             Back: new Vector4(0, 1.98f, 4.6f, 2.18f),
             BackMarks: [new(0, 5.44f, 0.5f, 0.5f), new(0, -1.16f, 0.5f, 0.5f)],
@@ -138,29 +153,51 @@ public static class CartridgeBanner
                 new(-6.6f, 4.7f), new(-7.8f, 4.2f), new(-8.35f, 3.7f), new(-8.5f, 3.2f),
             ],
             new Vector2(0, -0.13f), new Vector2(8.2f, 9.27f), 2.7f, -5.61f,
+            Recess: 0.12f, Chamfer: 0.6f, Bevel: 0.12f,
             Marks:
             [
                 new(-5f, -0.3f, 0.05f, 5.2f), new(5f, -0.3f, 0.05f, 5.2f),
                 new(-7.87f, -2.4f, 0.64f, 0.05f), new(7.87f, -2.4f, 0.64f, 0.05f),
                 new(-7.23f, -4.0f, 0.05f, 1.6f), new(7.23f, -4.0f, 0.05f, 1.6f),
             ],
-            Frame: 0.1f,
-            FrameCell: CellSide,
+            MarkCell: CellWallShade, // the seams are dark grey, not black
             DarkFrom: 99,
             // the back (photo of a real one): a wide dark label under the dome and a screw hole on each side above it
             Back: new Vector4(0, -0.55f, 5.8f, 3.05f),
-            BackMarks: [new(-5.2f, 4.3f, 0.25f, 0.25f), new(5.2f, 4.3f, 0.25f, 0.25f)]);
+            BackMarks:
+            [
+                new(-5.2f, 4.3f, 0.3f, 0.3f), new(5.2f, 4.3f, 0.3f, 0.3f), // the screws
+                new(-5f, -0.3f, 0.05f, 5.2f), new(5f, -0.3f, 0.05f, 5.2f), // the grooves between the column and the wings
+                new(-7.0f, -4.7f, 0.7f, 0.45f), new(7.0f, -4.7f, 0.7f, 0.45f), // the notches at the bottom corners
+            ]);
 
-    // The strip beside the label holds four plain colours; a cell is addressed by its index.
-    private const int CellFront = 0, CellBack = 1, CellSide = 2, CellDark = 3;
+    /// <summary>A convex cap: flat along the bottom, arched above it (a crescent band of half width <paramref name="half"/> and height <paramref name="rise"/>).</summary>
+    private static Vector2[] Arc(float cx, float bottom, float half, float rise)
+    {
+        const int steps = 8;
+        var pts = new List<Vector2> { new(cx - half, bottom), new(cx + half, bottom) };
+        for (var i = steps - 1; i >= 1; i--)
+        {
+            var x = (2f * i / steps - 1) * half;
+            pts.Add(new Vector2(cx + x, bottom + rise * MathF.Pow(1 - (x / half) * (x / half), 0.75f)));
+        }
+        return [.. pts]; // left to right along the bottom, then back along the arch: counter-clockwise
+    }
 
-    private static float CellU() => 0.5f;
+    // The strip under the plate holds plain colours in a grid of 4 rows by 4 columns of 64 texels; a cell is addressed by its index
+    // (row = index % 4, column = index / 4) and sampled in the middle of its column.
+    private const int CellFront = 0, CellBack = 1, CellSide = 2, CellDark = 3, CellLit = 4, CellShade = 5, CellWallLit = 6, CellWallShade = 7, CellDecal = 8;
+
+    private static float CellU(int cell) => (cell / 4 + 0.5f) / 4;
 
     /// <summary>Width over height of the label on the back of a cartridge.</summary>
     private static float BackAspect(Shape s) => s.Back.Z / s.Back.W;
 
     /// <summary>Texture coordinate (V up) of a row inside a cell; <paramref name="t"/> is 0 at the top of the cell and 1 at its bottom.</summary>
-    private static float CellV(int cell, float t) => 1 - (StripTop + cell * CellHeight + 1 + t * (CellHeight - 2)) / AtlasHeight;
+    private static float CellV(int cell, float t) => 1 - (StripTop + cell % 4 * CellHeight + 1 + t * (CellHeight - 2)) / AtlasHeight;
+
+    // The light comes from the upper left of the picture: edges that face it are lit, edges that face away are shaded.
+    private static readonly Vector2 Light = Vector2.Normalize(new Vector2(-0.45f, 0.9f));
 
     private static Mesh Geometry(CartridgeKind kind)
     {
@@ -182,37 +219,60 @@ public static class CartridgeBanner
         // The bone of the base model sits one unit up, so the geometry is moved down to stay centred on the screen.
         Vertex At(Vector2 p, float z, float u, float v) => new(p.X * k, (p.Y - middle) * k + cartridgeY - 1, z * k, u, v);
 
+        // The front is the pieces with a hole cut out for the label, which sits lower, at the bottom of a recess.
+        var hole = LabelHole(s);
         for (var n = 0; n < s.Pieces.Length; n++)
         {
             var piece = s.Pieces[n];
             var frontCell = n < s.DarkFrom ? CellFront : CellSide; // the connector foot of a GBA cartridge is darker than the body
-            mesh.Polygon(piece.Select(p => At(p, front, CellU(), CellV(frontCell, (top - p.Y) / height))).ToList(), Vector3.UnitZ);
-            mesh.Polygon(piece.Select(p => At(p, back, CellU(), CellV(CellBack, (top - p.Y) / height))).ToList(), -Vector3.UnitZ);
+            foreach (var part in Subtract(piece, hole))
+                mesh.Polygon(part.Select(p => At(p, front, CellU(frontCell), CellV(frontCell, (top - p.Y) / height))).ToList(), Vector3.UnitZ);
+            mesh.Polygon(piece.Select(p => At(p, back, CellU(CellBack), CellV(CellBack, (top - p.Y) / height))).ToList(), -Vector3.UnitZ);
         }
 
-        for (var i = 0; i < s.Outline.Length; i++)
+        // The sides share the vertices of the outline at the front and at the back; the connector edge has its own, darker, quad.
         {
-            Vector2 p = s.Outline[i], q = s.Outline[(i + 1) % s.Outline.Length];
-            var cell = p.Y == s.ConnectorY && q.Y == s.ConnectorY ? CellDark : CellSide;
-            var (u, v) = (CellU(), CellV(cell, 0.5f));
-            var edge = q - p;
-            mesh.Polygon([At(p, front, u, v), At(q, front, u, v), At(q, back, u, v), At(p, back, u, v)], new Vector3(edge.Y, -edge.X, 0));
+            var (u, v) = (CellU(CellSide), CellV(CellSide, 0.5f));
+            var ring = s.Outline.Select(p => (Front: mesh.Add(At(p, front, u, v)), Back: mesh.Add(At(p, back, u, v)))).ToArray();
+            for (var i = 0; i < s.Outline.Length; i++)
+            {
+                var j = (i + 1) % s.Outline.Length;
+                Vector2 p = s.Outline[i], q = s.Outline[j];
+                var edge = q - p;
+                var outwards = new Vector3(edge.Y, -edge.X, 0);
+                if (p.Y == s.ConnectorY && q.Y == s.ConnectorY)
+                {
+                    var (ud, vd) = (CellU(CellDark), CellV(CellDark, 0.5f));
+                    mesh.Polygon([At(p, front, ud, vd), At(q, front, ud, vd), At(q, back, ud, vd), At(p, back, ud, vd)], outwards);
+                }
+                else mesh.Face([ring[i].Front, ring[j].Front, ring[j].Back, ring[i].Back], outwards);
+            }
         }
 
-        // A frame under the label, then the label itself a little in front of it.
-        var half = s.LabelSize / 2;
-        Quad(mesh, s.LabelCenter, half + new Vector2(s.Frame), front + 0.04f, At, CellU(), CellV(s.FrameCell, 0.5f));
-        foreach (var m in s.Marks ?? []) Quad(mesh, new Vector2(m.X, m.Y), new Vector2(m.Z, m.W), front + 0.03f, At, CellU(), CellV(s.MarkCell, 0.5f));
-        var l = s.LabelCenter - half;
-        var r = s.LabelCenter + half;
-        var z = front + 0.1f;
-        mesh.Polygon(
-        [
-            At(new Vector2(l.X, l.Y), z, 0, 1 - (float)LabelHeightOf(kind) / AtlasHeight),
-            At(new Vector2(r.X, l.Y), z, (float)LabelWidthOf(kind) / AtlasWidth, 1 - (float)LabelHeightOf(kind) / AtlasHeight),
-            At(new Vector2(r.X, r.Y), z, (float)LabelWidthOf(kind) / AtlasWidth, 1),
-            At(new Vector2(l.X, r.Y), z, 0, 1),
-        ], Vector3.UnitZ);
+        // The rounded edge of the moulding: a lit strip where the edge faces the light and a shaded one where it faces away.
+        Bevel(mesh, s, At, front + 0.02f, Vector3.UnitZ, Light);
+
+        foreach (var m in s.Marks ?? []) Quad(mesh, new Vector2(m.X, m.Y), new Vector2(m.Z, m.W), front + 0.03f, At, CellU(s.MarkCell), CellV(s.MarkCell, 0.5f));
+        foreach (var d in s.Decals ?? [])
+            mesh.Polygon(d.Select(p => At(p, front + 0.03f, CellU(CellDecal), CellV(CellDecal, 0.5f))).ToList(), Vector3.UnitZ);
+
+        // The recess: its walls (lit where they face the light) and its floor, which carries the picture.
+        var l = s.LabelCenter - s.LabelSize / 2;
+        var floor = front - s.Recess;
+        for (var i = 0; i < hole.Count; i++)
+        {
+            Vector2 p = hole[i], q = hole[(i + 1) % hole.Count];
+            var inward = Vector2.Normalize(new Vector2(-(q - p).Y, (q - p).X));
+            var cell = Vector2.Dot(inward, Light) > 0.1f ? CellWallLit : CellWallShade;
+            var (u, v) = (CellU(cell), CellV(cell, 0.5f));
+            mesh.Polygon([At(p, front, u, v), At(q, front, u, v), At(q, floor, u, v), At(p, floor, u, v)], new Vector3(inward, 0));
+        }
+
+        Vertex OnLabel(Vector2 p) => At(
+            p, floor,
+            (p.X - l.X) / s.LabelSize.X * LabelWidthOf(kind) / AtlasWidth,
+            1 - (float)LabelHeightOf(kind) / AtlasHeight + (p.Y - l.Y) / s.LabelSize.Y * LabelHeightOf(kind) / AtlasHeight);
+        mesh.Polygon(hole.Select(OnLabel).ToList(), Vector3.UnitZ);
 
         // The back: the screw holes, a dark frame and the label, seen from behind (so the texture runs from +X to -X).
         BackQuad(mesh, At, s, back);
@@ -221,17 +281,131 @@ public static class CartridgeBanner
         return mesh;
     }
 
+    /// <summary>The opening of the label: its rectangle with the corners cut off, counter-clockwise.</summary>
+    private static List<Vector2> LabelHole(Shape s)
+    {
+        var (l, r, c) = (s.LabelCenter - s.LabelSize / 2, s.LabelCenter + s.LabelSize / 2, s.Chamfer);
+        return c <= 0
+            ? [l, new(r.X, l.Y), r, new(l.X, r.Y)]
+            : [new(l.X + c, l.Y), new(r.X - c, l.Y), new(r.X, l.Y + c), new(r.X, r.Y - c), new(r.X - c, r.Y), new(l.X + c, r.Y), new(l.X, r.Y - c), new(l.X, l.Y + c)];
+    }
+
+    /// <summary>The part of a convex polygon on the left of the line from <paramref name="a"/> to <paramref name="b"/> (still convex).</summary>
+    private static List<Vector2> Clip(IReadOnlyList<Vector2> poly, Vector2 a, Vector2 b)
+    {
+        static float Side(Vector2 a, Vector2 b, Vector2 p) => (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X);
+        var result = new List<Vector2>();
+        for (var i = 0; i < poly.Count; i++)
+        {
+            Vector2 cur = poly[i], next = poly[(i + 1) % poly.Count];
+            float dc = Side(a, b, cur), dn = Side(a, b, next);
+            if (dc >= 0) result.Add(cur);
+            if ((dc > 0 && dn < 0) || (dc < 0 && dn > 0)) result.Add(cur + (next - cur) * (dc / (dc - dn)));
+        }
+        return result.Where((p, i) => (p - result[(i + 1) % result.Count]).LengthSquared() > 1e-8f).ToList();
+    }
+
+    /// <summary>A convex polygon (counter-clockwise) minus a convex hole: the convex pieces that remain.</summary>
+    private static IEnumerable<List<Vector2>> Subtract(IReadOnlyList<Vector2> piece, IReadOnlyList<Vector2> hole)
+    {
+        Vector2 lo = new(hole.Min(p => p.X), hole.Min(p => p.Y)), hi = new(hole.Max(p => p.X), hole.Max(p => p.Y));
+        if (piece.Max(p => p.X) <= lo.X || piece.Min(p => p.X) >= hi.X || piece.Max(p => p.Y) <= lo.Y || piece.Min(p => p.Y) >= hi.Y)
+        {
+            yield return piece.ToList(); // the hole does not touch it
+            yield break;
+        }
+
+        var rest = piece.ToList();
+        for (var i = 0; i < hole.Count && rest.Count >= 3; i++)
+        {
+            Vector2 a = hole[i], b = hole[(i + 1) % hole.Count];
+            var outside = Clip(rest, b, a);
+            if (outside.Count >= 3 && Math.Abs(Area(outside)) > 1e-4f) yield return outside;
+            rest = Clip(rest, a, b);
+        }
+    }
+
+    private static float Area(IReadOnlyList<Vector2> poly)
+    {
+        var sum = 0f;
+        for (var i = 0; i < poly.Count; i++)
+        {
+            Vector2 p = poly[i], q = poly[(i + 1) % poly.Count];
+            sum += p.X * q.Y - q.X * p.Y;
+        }
+        return sum / 2;
+    }
+
+    /// <summary>
+    /// Strips along the inside of the outline, flat on the face: the edges that face the light get the lit plastic and the ones that
+    /// face away the shaded plastic, so the edge of the moulding reads as rounded. The connector edge is left alone.
+    /// </summary>
+    private static void Bevel(Mesh mesh, Shape s, Func<Vector2, float, float, float, Vertex> at, float z, Vector3 facing, Vector2 light)
+    {
+        var o = s.Outline;
+        var count = o.Length;
+        Vector2 Normal(int i)
+        {
+            var e = o[(i + 1) % count] - o[i];
+            return Vector2.Normalize(new Vector2(e.Y, -e.X)); // outwards: the outline runs counter-clockwise
+        }
+
+        // each corner moves inwards along the bisector so that neighbouring strips meet without a gap
+        var inner = new Vector2[count];
+        for (var i = 0; i < count; i++)
+        {
+            Vector2 before = Normal((i + count - 1) % count), after = Normal(i);
+            inner[i] = o[i] - (before + after) / Math.Max(1 + Vector2.Dot(before, after), 0.25f) * s.Bevel;
+        }
+
+        // Edges that go the same way make one run of strips that share their vertices.
+        int EdgeCell(int i)
+        {
+            if (o[i].Y == s.ConnectorY && o[(i + 1) % count].Y == s.ConnectorY) return -1;
+            var lit = Vector2.Dot(Normal(i), light);
+            return Math.Abs(lit) < 0.3f ? -1 : lit > 0 ? CellLit : CellShade;
+        }
+
+        var first = Enumerable.Range(0, count).FirstOrDefault(i => EdgeCell(i) != EdgeCell((i + count - 1) % count)); // a run never wraps around the start
+        for (var n = 0; n < count; n++)
+        {
+            var i = (first + n) % count;
+            var cell = EdgeCell(i);
+            if (cell < 0) continue;
+            var (u, v) = (CellU(cell), CellV(cell, 0.5f));
+            int Pair(int c, out int inside) { inside = mesh.Add(at(inner[c], z, u, v)); return mesh.Add(at(o[c], z, u, v)); }
+            var start = Pair(i, out var startIn);
+            var end = i;
+            var (previousOut, previousIn) = (start, startIn);
+            while (EdgeCell(end) == cell && n < count)
+            {
+                end = (end + 1) % count;
+                var next = Pair(end, out var nextIn);
+                mesh.Face([previousOut, next, nextIn, previousIn], facing);
+                (previousOut, previousIn) = (next, nextIn);
+                n++;
+                if (EdgeCell(end) != cell) break;
+            }
+            n--;
+        }
+    }
+
     private static void BackQuad(Mesh mesh, Func<Vector2, float, float, float, Vertex> at, Shape s, float back)
     {
         var (cx, cy, hw, hh) = (s.Back.X, s.Back.Y, s.Back.Z, s.Back.W);
         if (s.BackColumn is { } col)
-            Quad(mesh, new Vector2(col.X, col.Y), new Vector2(col.Z, col.W), back - 0.02f, at, CellU(), CellV(CellFront, 0.5f), -Vector3.UnitZ);
+            Quad(mesh, new Vector2(col.X, col.Y), new Vector2(col.Z, col.W), back - 0.02f, at, CellU(CellWallLit), CellV(CellWallLit, 0.5f), -Vector3.UnitZ);
         foreach (var m in s.BackMarks ?? [])
-            Quad(mesh, new Vector2(m.X, m.Y), new Vector2(m.Z, m.W), back - 0.03f, at, CellU(), CellV(CellDark, 0.5f), -Vector3.UnitZ);
-        Quad(mesh, new Vector2(cx, cy), new Vector2(hw + 0.15f, hh + 0.15f), back - 0.04f, at, CellU(), CellV(CellDark, 0.5f), -Vector3.UnitZ);
+        {
+            // the screw holes are round, the other marks are the small notches of the moulding
+            var polygon = m.Z == m.W ? Disc(new Vector2(m.X, m.Y), m.Z) : [new(m.X - m.Z, m.Y - m.W), new(m.X + m.Z, m.Y - m.W), new(m.X + m.Z, m.Y + m.W), new(m.X - m.Z, m.Y + m.W)];
+            var cell = m.Z == m.W ? CellDark : CellShade;
+            mesh.Polygon(polygon.Select(p => at(p, back - 0.03f, CellU(cell), CellV(cell, 0.5f))).ToList(), -Vector3.UnitZ);
+        }
+
         float v0 = 1 - (BackTop + 1f) / AtlasHeight, v1 = 1 - (AtlasHeight - 1f) / AtlasHeight;
-        var l = new Vector2(cx - hw, cy - hh);
-        var r = new Vector2(cx + hw, cy + hh);
+        var l = new Vector2(cx - hw - 0.15f, cy - hh - 0.15f);
+        var r = new Vector2(cx + hw + 0.15f, cy + hh + 0.15f);
         float u0 = 1f / AtlasWidth, u1 = 1 - 1f / AtlasWidth;
         mesh.Polygon(
         [
@@ -239,6 +413,10 @@ public static class CartridgeBanner
             at(new Vector2(r.X, r.Y), back - 0.1f, u0, v0), at(new Vector2(l.X, r.Y), back - 0.1f, u1, v0),
         ], -Vector3.UnitZ);
     }
+
+    /// <summary>An eight-sided disc, counter-clockwise.</summary>
+    private static Vector2[] Disc(Vector2 center, float radius) =>
+        [.. Enumerable.Range(0, 8).Select(i => center + radius * new Vector2(MathF.Cos((i + 0.5f) * MathF.PI / 4), MathF.Sin((i + 0.5f) * MathF.PI / 4)))];
 
     private const float PlateWidthShare = 0.95f;
 
@@ -279,10 +457,15 @@ public static class CartridgeBanner
         // Greys only: every channel of a texel is stored in 4 bits, and unequal channels would tint the steps of a gradient.
         if (kind == CartridgeKind.Gba)
         {
-            // charcoal plastic, as on the photo of a real cartridge
+            // charcoal plastic, as on the photo of a real cartridge; the lit and shaded edges and the walls of the recess are its lighter and darker steps
             Cell(c, CellFront, Scale(106, 1f), Scale(86, 1f));
-            Cell(c, CellBack, Scale(88, 1f), Scale(70, 1f));
+            Cell(c, CellBack, Scale(46, 1f), Scale(38, 1f));
             Cell(c, CellSide, Scale(62, 1f), Scale(46, 1f));
+            Cell(c, CellLit, Scale(136, 1f), Scale(122, 1f));
+            Cell(c, CellShade, Scale(60, 1f), Scale(48, 1f));
+            Cell(c, CellWallLit, Scale(92, 1f), Scale(80, 1f));
+            Cell(c, CellWallShade, Scale(40, 1f), Scale(30, 1f));
+            Cell(c, CellDecal, Scale(56, 1f), Scale(70, 1f));
         }
         else
         {
@@ -290,6 +473,11 @@ public static class CartridgeBanner
             Cell(c, CellFront, Scale(204, 0.9f), Scale(153, 0.9f));
             Cell(c, CellBack, Scale(187, 0.9f), Scale(153, 0.9f));
             Cell(c, CellSide, Scale(119, 0.9f), Scale(85, 0.9f));
+            Cell(c, CellLit, Scale(238, 0.9f), Scale(221, 0.9f));
+            Cell(c, CellShade, Scale(102, 0.9f), Scale(85, 0.9f));
+            Cell(c, CellWallLit, Scale(170, 0.9f), Scale(153, 0.9f));
+            Cell(c, CellWallShade, Scale(85, 0.9f), Scale(68, 0.9f));
+            Cell(c, CellDecal, Scale(119, 0.9f), Scale(102, 0.9f));
         }
         Cell(c, CellDark, new SKColor(51, 51, 51), new SKColor(34, 34, 34));
         DrawBack(c, kind, title, year);
@@ -309,13 +497,13 @@ public static class CartridgeBanner
         using (var k = new SKCanvas(art))
         {
             // A GBA cartridge has a recess of the plastic's own colour with embossed lines; an N64 one has a dark sticker.
-            k.Clear(gba ? new SKColor(62, 62, 62) : new SKColor(30, 30, 30));
+            k.Clear(gba ? new SKColor(62, 62, 62) : new SKColor(84, 88, 100));
             using var face = Styles.Face();
-            using (var edge = new SKPaint { Color = gba ? new SKColor(96, 96, 96) : new SKColor(78, 78, 78), IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2 })
+            using (var edge = new SKPaint { Color = gba ? new SKColor(96, 96, 96) : new SKColor(120, 124, 136), IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2 })
                 k.DrawRect(new SKRect(4, 4, w - 4, h - 4), edge);
 
-            using var ink = new SKPaint { Color = gba ? new SKColor(140, 140, 140) : new SKColor(221, 221, 221), IsAntialias = true };
-            using var dim = new SKPaint { Color = gba ? new SKColor(110, 110, 110) : new SKColor(150, 150, 150), IsAntialias = true };
+            using var ink = new SKPaint { Color = gba ? new SKColor(140, 140, 140) : new SKColor(232, 232, 236), IsAntialias = true };
+            using var dim = new SKPaint { Color = gba ? new SKColor(110, 110, 110) : new SKColor(196, 198, 206), IsAntialias = true };
             var line = string.IsNullOrWhiteSpace(year) ? title : $"{title} ({year})";
             if (gba)
             {
@@ -345,21 +533,21 @@ public static class CartridgeBanner
                     k.DrawText("N64", 16, h * 0.28f + 22, SKTextAlign.Left, tagFont, dim);
 
                 // fine print: lines of different length
-                using var grey = new SKPaint { Color = new SKColor(120, 120, 120), IsAntialias = true };
+                using var grey = new SKPaint { Color = new SKColor(172, 175, 186), IsAntialias = true };
                 float[] lengths = [150, 160, 140, 156, 90];
                 for (var i = 0; i < lengths.Length; i++)
                     k.DrawRoundRect(new SKRect(16, h * 0.5f + i * (h * 0.085f), 16 + lengths[i], h * 0.5f + i * (h * 0.085f) + 3.5f), 1.5f, 1.5f, grey);
 
                 // a code strip: light box with dark bars
                 var box = new SKRect(w - 66, h * 0.14f, w - 14, h * 0.4f);
-                using (var light = new SKPaint { Color = new SKColor(204, 204, 204) }) k.DrawRect(box, light);
-                using var bar = new SKPaint { Color = new SKColor(24, 24, 24) };
+                using (var light = new SKPaint { Color = new SKColor(226, 228, 232) }) k.DrawRect(box, light);
+                using var bar = new SKPaint { Color = new SKColor(44, 46, 54) };
                 float[] widths = [2, 1, 3, 1, 1, 2, 3, 1, 2, 1, 1, 3, 2, 1, 1, 2];
                 var x = box.Left + 4;
                 for (var i = 0; i < widths.Length && x < box.Right - 4; i++, x += widths[i % widths.Length] + 1.5f)
                     if (i % 2 == 0) k.DrawRect(x, box.Top + 4, widths[i], box.Height - 8, bar);
 
-                using var seal = new SKPaint { Color = new SKColor(150, 150, 150), IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2 };
+                using var seal = new SKPaint { Color = new SKColor(196, 198, 206), IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2 };
                 k.DrawRoundRect(new SKRect(w - 62, h * 0.6f, w - 18, h * 0.8f), 4, 4, seal);
                 k.DrawCircle(w - 40, h * 0.7f, h * 0.05f, dim);
             }
@@ -372,7 +560,8 @@ public static class CartridgeBanner
 
     private static void Cell(SKCanvas c, int cell, SKColor top, SKColor bottom)
     {
-        var rect = new SKRect(0, StripTop + cell * CellHeight, AtlasWidth, StripTop + (cell + 1) * CellHeight);
+        float left = cell / 4 * (AtlasWidth / 4), rowTop = StripTop + cell % 4 * CellHeight;
+        var rect = new SKRect(left, rowTop, left + AtlasWidth / 4, rowTop + CellHeight);
         using var p = new SKPaint { Shader = SKShader.CreateLinearGradient(new SKPoint(0, rect.Top), new SKPoint(0, rect.Bottom), [top, bottom], SKShaderTileMode.Clamp) };
         c.DrawRect(rect, p);
     }
