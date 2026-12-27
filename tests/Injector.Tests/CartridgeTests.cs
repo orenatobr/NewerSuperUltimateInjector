@@ -120,8 +120,12 @@ public class CartridgeTests
 
         using var back = scene.Render(6.0, 640, 360); // half way through the turn: the plain back is facing the camera
         var c = back.GetPixel(cx, cy);
-        // grey, with at most the slate tint of the sticker on a real N64 cartridge (a texel keeps 4 bits per channel); never the label's colours
-        Assert.True(Math.Abs(c.Red - c.Green) < 20 && Math.Abs(c.Green - c.Blue) < 20, $"the back is grey, was {c}");
+        // The GBA back is plain grey. The N64 sticker is slate: red and green equal, blue a little higher (a texel keeps 4 bits per
+        // channel, so the step is 17), and never the label's colours.
+        if (kind == CartridgeKind.N64)
+            Assert.True(Math.Abs(c.Red - c.Green) < 12 && c.Blue - c.Red is >= 0 and <= 20, $"the N64 back is slate grey, was {c}");
+        else
+            Assert.True(Math.Abs(c.Red - c.Green) < 12 && Math.Abs(c.Green - c.Blue) < 12, $"the back is grey, was {c}");
     }
 
     [Theory]
@@ -133,7 +137,7 @@ public class CartridgeTests
         using var scene = BannerScene.Load(CartridgeBanner.Build(kind, label, "My Game", "1999"));
         // The N64 sticker is slate grey, darker than the plastic around it (about 90 against 140), the GBA back is charcoal all over.
         var limit = kind == CartridgeKind.N64 ? 110 : 60;
-        int Dark(SKBitmap f)
+        int Dark(SKBitmap f, int limit)
         {
             // the cartridge is the upper part of the picture (the name plate is under it): count its dark pixels
             var n = 0;
@@ -147,12 +151,14 @@ public class CartridgeTests
         }
         using var front = scene.Render(0, 640, 480);
         using var turned = scene.Render(6, 640, 480); // half way through the turn: the back is facing the camera
-        var (dFront, dBack) = (Dark(front), Dark(turned));
+        var (dFront, dBack) = (Dark(front, limit), Dark(turned, limit));
         if (kind == CartridgeKind.N64)
         {
             // the N64 back is a big darker sticker
             Assert.True(dBack > 8000, $"the back label is dark and big, found {dBack} dark pixels");
             Assert.True(dBack > dFront * 3, $"more dark on the back ({dBack}) than on the front ({dFront})");
+            var black = Dark(turned, 60);
+            Assert.True(black < dBack / 4, $"the sticker is slate grey, not black ({black} black pixels of {dBack})"); // only the screws and notches are near black
         }
         else Assert.True(dBack > 300, $"the GBA back shows its recess and its two screw holes, found {dBack} dark pixels"); // plastic-coloured label
     }
