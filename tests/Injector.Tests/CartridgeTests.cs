@@ -31,6 +31,20 @@ public class CartridgeTests
 
     private static SKBitmap Colors() => Label(new SKColor(230, 30, 30), new SKColor(30, 200, 30), new SKColor(30, 60, 230), new SKColor(240, 220, 20));
 
+    // The label is the only saturated part of the picture: its box gives the centre and the size to sample the four colours from.
+    private static (int X, int Y, int W, int H) LabelBox(SKBitmap f)
+    {
+        int l = f.Width, r = -1, t = f.Height, b = -1;
+        for (var y = 0; y < f.Height; y++)
+            for (var x = 0; x < f.Width; x++)
+            {
+                var c = f.GetPixel(x, y);
+                if (c.Alpha > 200 && Math.Max(c.Red, Math.Max(c.Green, c.Blue)) - Math.Min(c.Red, Math.Min(c.Green, c.Blue)) > 90)
+                { l = Math.Min(l, x); r = Math.Max(r, x); t = Math.Min(t, y); b = Math.Max(b, y); }
+            }
+        return ((l + r) / 2, (t + b) / 2, r - l, b - t);
+    }
+
     public static TheoryData<CartridgeKind> Kinds => new() { CartridgeKind.Gba, CartridgeKind.N64 };
 
     [Theory]
@@ -91,20 +105,6 @@ public class CartridgeTests
         Assert.Equal(10, scene.Duration, 1);
 
         static bool Near(SKColor c, SKColor want) => Math.Abs(c.Red - want.Red) + Math.Abs(c.Green - want.Green) + Math.Abs(c.Blue - want.Blue) < 150;
-        // The label is the only saturated part of the picture: its box gives the centre and the size to sample the four colours from.
-        static (int X, int Y, int W, int H) LabelBox(SKBitmap f)
-        {
-            int l = f.Width, r = -1, t = f.Height, b = -1;
-            for (var y = 0; y < f.Height; y++)
-                for (var x = 0; x < f.Width; x++)
-                {
-                    var c = f.GetPixel(x, y);
-                    if (c.Alpha > 200 && Math.Max(c.Red, Math.Max(c.Green, c.Blue)) - Math.Min(c.Red, Math.Min(c.Green, c.Blue)) > 90)
-                    { l = Math.Min(l, x); r = Math.Max(r, x); t = Math.Min(t, y); b = Math.Max(b, y); }
-                }
-            return ((l + r) / 2, (t + b) / 2, r - l, b - t);
-        }
-
         var (cx, cy, qw, qh) = (0, 0, 0, 0);
         foreach (var t in new[] { 0.0, 3.0, 9.99 })
         {
@@ -120,7 +120,8 @@ public class CartridgeTests
 
         using var back = scene.Render(6.0, 640, 360); // half way through the turn: the plain back is facing the camera
         var c = back.GetPixel(cx, cy);
-        Assert.True(Math.Abs(c.Red - c.Green) < 12 && Math.Abs(c.Green - c.Blue) < 12, $"the back is grey, was {c}");
+        // grey, with at most the slate tint of the sticker on a real N64 cartridge (a texel keeps 4 bits per channel); never the label's colours
+        Assert.True(Math.Abs(c.Red - c.Green) < 20 && Math.Abs(c.Green - c.Blue) < 20, $"the back is grey, was {c}");
     }
 
     [Theory]
@@ -130,15 +131,17 @@ public class CartridgeTests
     {
         using var label = Colors();
         using var scene = BannerScene.Load(CartridgeBanner.Build(kind, label, "My Game", "1999"));
-        static int Dark(SKBitmap f)
+        // The N64 sticker is slate grey, darker than the plastic around it (about 90 against 140), the GBA back is charcoal all over.
+        var limit = kind == CartridgeKind.N64 ? 110 : 60;
+        int Dark(SKBitmap f)
         {
-            // the cartridge is the upper part of the picture (the name plate is under it): count its very dark pixels
+            // the cartridge is the upper part of the picture (the name plate is under it): count its dark pixels
             var n = 0;
             for (var y = 0; y < f.Height * 3 / 4; y++)
                 for (var x = 0; x < f.Width; x++)
                 {
                     var p = f.GetPixel(x, y);
-                    if (p.Alpha > 200 && p.Red < 60 && p.Green < 60 && p.Blue < 60) n++;
+                    if (p.Alpha > 200 && p.Red < limit && p.Green < limit && p.Blue < limit) n++;
                 }
             return n;
         }
@@ -147,7 +150,7 @@ public class CartridgeTests
         var (dFront, dBack) = (Dark(front), Dark(turned));
         if (kind == CartridgeKind.N64)
         {
-            // the N64 back is a big dark sticker
+            // the N64 back is a big darker sticker
             Assert.True(dBack > 8000, $"the back label is dark and big, found {dBack} dark pixels");
             Assert.True(dBack > dFront * 3, $"more dark on the back ({dBack}) than on the front ({dFront})");
         }
@@ -212,6 +215,53 @@ public class CartridgeTests
         var plastic = f.GetPixel(f.Width / 2, top + (int)((bottom - top) * 0.1));
         Assert.True(plastic.Red < 135 && plastic.Red > 60, $"the plastic is dark grey, was {plastic}");
         Assert.Equal(2, CartridgeBanner.LabelWidthOf(CartridgeKind.Gba) / CartridgeBanner.LabelHeightOf(CartridgeKind.Gba));
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void The_label_sits_in_a_recess_below_the_face_of_the_cartridge(CartridgeKind kind)
+    {
+        using var label = Colors();
+        var mesh = Assert.Single(Assert.Single(new Cgfx(CartridgeBanner.BuildModel(kind, label, "My Game", "1999")).Models()).Meshes);
+        var (positions, uvs) = (mesh.Shape.Positions, mesh.Shape.TexCoords[0]!);
+        float lw = CartridgeBanner.LabelWidthOf(kind) / 256f, lh = CartridgeBanner.LabelHeightOf(kind) / 256f;
+
+        // the vertices that show the picture are the ones that map into the label's corner of the texture
+        var onLabel = Enumerable.Range(0, positions.Length).Where(i => uvs[i].X <= lw + 1e-4 && uvs[i].Y >= 1 - lh - 1e-4).ToList();
+        Assert.True(onLabel.Count >= 4, "the picture has a face of its own");
+        var face = positions.Max(p => p.Z);
+        Assert.All(onLabel, i => Assert.True(positions[i].Z < face - 0.05f, $"the picture lies {face - positions[i].Z} below the face"));
+        Assert.True(onLabel.Select(i => positions[i].Z).Distinct().Count() == 1, "the picture is flat");
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void The_edges_of_the_moulding_use_a_lit_and_a_shaded_plastic(CartridgeKind kind)
+    {
+        using var label = Colors();
+        var mesh = Assert.Single(Assert.Single(new Cgfx(CartridgeBanner.BuildModel(kind, label, "My Game", "1999")).Models()).Meshes);
+        var uvs = mesh.Shape.TexCoords[0]!;
+        // the second column of the strip under the plate (u = 3/8): the lit plastic in its first row, the shaded one in its second
+        bool Uses(int row) => uvs.Any(uv => Math.Abs(uv.X - 0.375f) < 1e-3 && Math.Abs(uv.Y - (1 - (192 + row * 6 + 3f) / 256)) < 0.012f);
+        Assert.True(Uses(0), "some edge is lit");
+        Assert.True(Uses(1), "some edge is shaded");
+    }
+
+    [Fact]
+    public void The_GBA_has_a_dark_curved_band_above_the_label_and_a_chevron_under_it()
+    {
+        using var label = Colors();
+        using var scene = BannerScene.Load(CartridgeBanner.Build(CartridgeKind.Gba, label, "My Game", "1999"));
+        using var f = scene.Render(0, 640, 480);
+        var (cx, cy, w, h) = LabelBox(f);
+        var unit = w / 17.2; // pixels per model unit: the label is 17.2 wide
+        static int Grey(SKColor c) => (c.Red + c.Green + c.Blue) / 3;
+        int At(double x, double y) => Grey(f.GetPixel((int)Math.Round(x), (int)Math.Round(y)));
+
+        var plasticUp = At(cx - w / 2 - 0.8 * unit, cy - h / 2 - 1.2 * unit);
+        Assert.True(At(cx, cy - h / 2 - 1.2 * unit) < plasticUp - 15, "the band above the label is darker than the plastic beside it");
+        var plasticDown = At(cx - 6 * unit, cy + h / 2 + 0.6 * unit);
+        Assert.True(At(cx, cy + h / 2 + 0.6 * unit) < plasticDown - 15, "the chevron under the label is darker than the plastic beside it");
     }
 
     [Theory]

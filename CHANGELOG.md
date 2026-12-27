@@ -5,6 +5,23 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-27
+
+### Changed
+
+- **The 3D cartridges look more like the real ones.** Both models were compared with photos of official cartridges and redrawn:
+  - The label now sits in a recess, below the face of the cartridge, with walls that catch the light (the old one floated in front
+    of a dark frame). The corners of both labels are cut a little, to approximate the rounded corners of the real ones.
+  - The edges of the moulding are lit where they face the light and shaded where they face away, so the shell reads as rounded
+    instead of cut out of a flat sheet.
+  - The GBA has the curved band above the label and the chevron under it as separate dark shapes, instead of a rectangle and a
+    bar. Its back is charcoal like the front, with a lighter raised column and round screw holes.
+  - The N64 back has a slate grey sticker with light print (it was nearly black), round screws, the seams between the column and
+    the wings, and the two notches at the bottom corners. The seams on the front are dark grey instead of black.
+  As before, nothing of Nintendo's is drawn: no logo, no name and no text from the shells. The models went from 160 and 162 vertices to
+  225 and 222, under the 255 the format allows with one-byte indices; identical vertices are now shared.
+- The README image of the cartridges and the two window images show the new models and the version.
+
 ## [1.10.1] - 2026-12-27
 
 ### Fixed

@@ -78,7 +78,7 @@ taller than wide on an N64 one).
 
 The cartridge is drawn by the app. The model of a cartridge in the HOME Menu belongs to Nintendo and is not used: the geometry,
 the texture and the turning animation are written by this app into the plain banner model of bannertool (MIT), so nothing of
-Nintendo's is in it. The name plate is drawn by the app too, on the same texture; it is its own part of the model, on its own bone, so it stays still while the cartridge turns. The sound is the app's own jingle.
+Nintendo's is in it. The proportions, the recessed label, the curved band and chevron of the GBA, the domed column and wings of the N64 and the backs were measured on photos of official cartridges. The name plate is drawn by the app too, on the same texture; it is its own part of the model, on its own bone, so it stays still while the cartridge turns. The sound is the app's own jingle.
 
 ![A GBA and an N64 cartridge at rest, turning and back](docs/screenshots/cartridge.png)
 
