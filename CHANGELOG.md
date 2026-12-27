@@ -5,6 +5,14 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-27
+
+### Fixed
+
+- **Going back to GBA kept the N64 cartridge.** After switching from GBA to N64 and back, the window stayed in N64 mode: the N64
+  panel, the N64 cartridge preview and the N64 build. The mode was read from the other radio button while it still looked
+  checked. The button that was just checked now sets the mode. The UI self test switches N64, GBA, N64 and GBA again.
+
 ## [1.10.0] - 2026-12-26
 
 ### Breaking
