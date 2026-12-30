@@ -46,7 +46,7 @@ public class CartridgeTests
         return ((l + r) / 2, (t + b) / 2, r - l, b - t);
     }
 
-    public static TheoryData<CartridgeKind> Kinds => new() { CartridgeKind.Gba, CartridgeKind.N64 };
+    public static TheoryData<CartridgeKind> Kinds => new() { CartridgeKind.Gba, CartridgeKind.N64, CartridgeKind.Ds };
 
     [Theory]
     [MemberData(nameof(Kinds))]
@@ -65,7 +65,8 @@ public class CartridgeTests
         });
         var z = mesh.Shape.Positions.Select(p => p.Z).ToArray();
         var y = mesh.Shape.Positions.Select(p => p.Y).ToArray();
-        Assert.True(z.Max() - z.Min() > 0.12f * (y.Max() - y.Min()), "a cartridge has a thickness");
+        // a DS card is thin (3.8 mm in 35) and the height measured here includes the plate under it
+        Assert.True(z.Max() - z.Min() > (kind == CartridgeKind.Ds ? 0.07f : 0.12f) * (y.Max() - y.Min()), "a cartridge has a thickness");
         Assert.All(mesh.Shape.TexCoords[0]!, uv => { Assert.InRange(uv.X, 0, 1); Assert.InRange(uv.Y, 0, 1); });
 
         var anim = Assert.Single(model.Animations);
@@ -133,6 +134,7 @@ public class CartridgeTests
     [Theory]
     [InlineData(CartridgeKind.Gba)]
     [InlineData(CartridgeKind.N64)]
+    [InlineData(CartridgeKind.Ds)]
     public void The_back_of_the_cartridge_shows_its_label_and_screws_when_it_turns(CartridgeKind kind)
     {
         using var label = Colors();

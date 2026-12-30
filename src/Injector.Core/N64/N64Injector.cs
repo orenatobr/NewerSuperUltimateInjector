@@ -60,14 +60,9 @@ public static class N64Injector
         if (o.Smdh is { } smdh) ncch.ExeFs.Set("icon", smdh);
         if (o.Banner is { } banner) ncch.ExeFs.Set("banner", banner);
 
-        var tid = TitleIds.Make(ncch.ProgramId, o.UniqueId);
-        TitleIds.PatchExHeader(ncch.ExHeader, tid);
-        var name = Encoding.ASCII.GetBytes(new string(o.Title.Select(c => c is >= ' ' and < (char)127 ? c : '?').ToArray()));
-        Array.Clear(ncch.ExHeader, 0, 8);
-        name.AsSpan(0, Math.Min(8, name.Length)).CopyTo(ncch.ExHeader);
+        var tid = ncch.Retitle(o.UniqueId, o.Title);
         foreach (var flags in new[] { 0x20D, 0x60D }) // system mode ext, in the descriptor too: 1 = 124 MB, 2 = 178 MB
             ncch.ExHeader[flags] = (byte)((ncch.ExHeader[flags] & 0xF0) | (o.BigMemory ? 2 : 1));
-        ncch.ProgramId = ncch.PartitionId = tid;
         ncch.ProductCode = $"CTR-P-N{o.UniqueId & 0xFFF:X3}";
 
         cia.Content = ncch.Build();

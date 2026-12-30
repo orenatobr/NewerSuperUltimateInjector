@@ -18,7 +18,7 @@
           </Border>
           <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" Spacing="1">
             <TextBlock Classes="h1" Text="NewerSuperUltimateInjector" />
-            <TextBlock Name="VersionText" Classes="sub" Text="Game Boy Advance and Nintendo 64 games as installable 3DS titles" />
+            <TextBlock Name="VersionText" Classes="sub" Text="Game Boy Advance, Nintendo 64 and Nintendo DS games on the 3DS HOME Menu" />
           </StackPanel>
           <Button Name="AboutButton" Grid.Column="2" Classes="ghost" VerticalAlignment="Center" AutomationProperties.Name="About and credits">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -27,17 +27,23 @@
             </StackPanel>
           </Button>
         </Grid>
-        <UniformGrid Columns="2">
+        <UniformGrid Columns="3">
           <RadioButton Name="ModeGba" Classes="tile" GroupName="Mode" IsChecked="True">
             <StackPanel Spacing="2">
               <TextBlock Classes="label" Text="Game Boy Advance" />
               <TextBlock Classes="sub" Text="Virtual Console title, built on the app's own base (experimental)" />
             </StackPanel>
           </RadioButton>
-          <RadioButton Name="ModeN64" Classes="tile" Margin="0" GroupName="Mode">
+          <RadioButton Name="ModeN64" Classes="tile" GroupName="Mode">
             <StackPanel Spacing="2">
               <TextBlock Classes="label" Text="Nintendo 64" />
               <TextBlock Classes="sub" Text="One CIA per game, running on ctr64, in the Virtual Console look" />
+            </StackPanel>
+          </RadioButton>
+          <RadioButton Name="ModeNds" Classes="tile" Margin="0" GroupName="Mode">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="label" Text="Nintendo DS" />
+              <TextBlock Classes="sub" TextWrapping="Wrap" Text="A shortcut that starts the ROM from the SD card with nds-bootstrap" />
             </StackPanel>
           </RadioButton>
         </UniformGrid>
@@ -91,6 +97,12 @@
                 <TextBlock Classes="label" Text="Save memory" />
                 <ComboBox Name="SaveCombo" AutomationProperties.Name="Save memory" />
                 <TextBlock Name="SaveHint" Classes="sub" />
+              </StackPanel>
+              <StackPanel Name="NdsPanel" Spacing="4">
+                <TextBlock Classes="label" Text="Folder of the ROMs on the SD card" />
+                <TextBox Name="SdFolderBox" AutomationProperties.Name="Folder of the ROMs on the SD card" />
+                <TextBlock Name="SdHint" Classes="sub" TextWrapping="Wrap" />
+                <TextBlock Classes="sub" TextWrapping="Wrap" Text="The ROM is not put in the CIA: keep it on the card under the same name. The console needs nds-bootstrap and the forwarder files of YANBF (bootstrap.cia and sdcard.nds)." />
               </StackPanel>
               <StackPanel Name="N64Panel" Spacing="8">
                 <TextBlock Classes="sub" Text="New 3DS only." />

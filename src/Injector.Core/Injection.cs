@@ -2,6 +2,7 @@ using Injector.Core.Art;
 using Injector.Core.Formats;
 using Injector.Core.Gba;
 using Injector.Core.N64;
+using Injector.Core.Nds;
 using SkiaSharp;
 
 namespace Injector.Core;
@@ -50,6 +51,27 @@ public sealed class N64Request
     public bool Cartridge { get; init; }
 }
 
+/// <summary>Everything needed to make a DS forwarder CIA.</summary>
+public sealed class NdsRequest
+{
+    /// <summary>Path of the ROM (.nds) on this computer; it is read, not copied into the CIA.</summary>
+    public required string RomPath { get; init; }
+    /// <summary>Where the CIA is written.</summary>
+    public required string OutputPath { get; init; }
+    /// <summary>Game name for the HOME Menu.</summary>
+    public required string Title { get; init; }
+    /// <summary>Folder of the SD card that holds the ROM under the same file name, such as <c>/roms/nds</c>.</summary>
+    public required string SdFolder { get; init; }
+    /// <summary>Unique title ID (20 bits); <c>null</c> derives one from the ROM's header.</summary>
+    public uint? UniqueId { get; init; }
+    /// <summary>Box art or title screen; <c>null</c> draws a placeholder.</summary>
+    public byte[]? Picture { get; init; }
+    /// <summary>Release year for the banner plate.</summary>
+    public string? Year { get; init; }
+    /// <summary>The banner is the app's own 3D game card with the picture on its label and a name plate under it, instead of the flat card.</summary>
+    public bool Cartridge { get; init; }
+}
+
 /// <summary>What a finished job reports.</summary>
 /// <param name="Path">The CIA that was written.</param>
 /// <param name="Bytes">Its size.</param>
@@ -69,21 +91,27 @@ public static class Injection
     /// <summary>First and last unique ID the app hands out for N64 titles (ctr64 CIAs live around 0xF77xx).</summary>
     public const uint N64IdFirst = 0xF7800, N64IdLast = 0xF7FFF;
 
+    /// <summary>First and last unique ID the app hands out for DS forwarders (YANBF's own forwarders live at 0xFF400-0xFF7FF).</summary>
+    public const uint NdsIdFirst = 0xF8000, NdsIdLast = 0xFBFFF;
+
     /// <summary>
     /// The default file name of a CIA: <c>[CIA][GBA] Name - Subtitle (USA) (Rev 1).cia</c>. The name is the ROM's file name without its
     /// tags (the region, languages and revision of No-Intro names); the region (USA, EUR, JPN...) and the revision are the ones the ROM's
     /// own header says, so they are there for a ROM with any file name.
     /// </summary>
     /// <param name="system">The console of the game.</param>
-    /// <param name="rom">The ROM, in any byte order.</param>
+    /// <param name="rom">The ROM, in any byte order; for a DS game its header is enough.</param>
     /// <param name="romFileStem">The ROM's file name without extension.</param>
     public static string OutputFileName(GameSystem system, byte[] rom, string romFileStem)
     {
-        var gba = system == GameSystem.Gba;
-        byte[] header = gba ? rom : N64RomInfo.ToBigEndian(rom);
+        var header = system == GameSystem.N64 ? N64RomInfo.ToBigEndian(rom) : rom;
         // the destination (last letter of the game code) and the version byte
-        var destination = gba ? (char)header[0xAF] : (char)header[0x3E];
-        var revision = gba ? header[0xBC] : header[0x3F];
+        var (destination, revision, tag) = system switch
+        {
+            GameSystem.Gba => ((char)header[0xAF], header[0xBC], "GBA"),
+            GameSystem.N64 => ((char)header[0x3E], header[0x3F], "N64"),
+            _ => ((char)header[0x0F], header[0x1E], "NDS"),
+        };
         var region = destination switch
         {
             'E' or 'N' => "USA",
@@ -95,7 +123,7 @@ public static class Injection
         };
         var name = System.Text.RegularExpressions.Regex.Replace(romFileStem, @"\s*[\(\[][^\)\]]*[\)\]]", "").Trim();
         if (name.Length == 0) name = romFileStem;
-        return $"[CIA][{(gba ? "GBA" : "N64")}] {N64.N64Injector.SafeName(name)} ({region}) (Rev {revision}).cia";
+        return $"[CIA][{tag}] {N64.N64Injector.SafeName(name)} ({region}) (Rev {revision}).cia";
     }
 
     /// <summary>
@@ -124,6 +152,8 @@ public static class Injection
         public string? Year { get; init; }
         /// <summary>Publisher line.</summary>
         public string? Publisher { get; init; }
+        /// <summary>The game's own square icon (a DS ROM has one), framed instead of the picture.</summary>
+        public byte[]? IconPicture { get; init; }
         /// <summary>Draw the app's own 3D cartridge banner (the picture goes on its label, the name and year on a plate under it).</summary>
         public bool Cartridge { get; init; }
     }
@@ -143,18 +173,23 @@ public static class Injection
     /// <exception cref="InjectorException">The picture cannot be used.</exception>
     public static ArtSet MakeArt(ArtInputs a)
     {
-        var gba = a.System == GameSystem.Gba;
         var baseSmdh = Ncch.Parse(Cia.Parse(N64Injector.BuiltInTemplate()).Content).ExeFs.Get("icon");
-        var tag = gba ? "GBA" : "N64";
+        var (tag, maker, kind) = a.System switch
+        {
+            GameSystem.Gba => ("GBA", "Game Boy Advance", CartridgeKind.Gba),
+            GameSystem.N64 => ("N64", $"Nintendo 64 (ctr64 {Ctr64Version})", CartridgeKind.N64),
+            _ => ("NDS", "Nintendo DS", CartridgeKind.Ds),
+        };
         using var shot = Picture(a.Picture, tag);
-        var publisher = a.Publisher ?? (gba ? "Game Boy Advance" : $"Nintendo 64 (ctr64 {Ctr64Version})");
-        var icon = Styles.Icon(shot);
+        var publisher = a.Publisher ?? maker;
+        using var own = a.IconPicture is { } data ? Images.Decode(data) : null;
+        var icon = own is null ? Styles.Icon(shot) : Styles.SquareIcon(own);
         if (a.Cartridge)
         {
-            var banner = CartridgeBanner.Build(gba ? CartridgeKind.Gba : CartridgeKind.N64, shot, a.Title, a.Year);
+            var banner = CartridgeBanner.Build(kind, shot, a.Title, a.Year);
             return new ArtSet(Smdh.Build(baseSmdh, a.Title, a.Title, publisher, icon), banner.Build(), icon, CartridgeFrame(banner));
         }
-        var flat = Styles.Banner(shot, a.Title, a.Year, tag, green: !gba);
+        var flat = Styles.Banner(shot, a.Title, a.Year, tag, green: a.System != GameSystem.Gba);
         return new ArtSet(Smdh.Build(baseSmdh, a.Title, a.Title, publisher, icon), Banner.FromImage(flat).Build(), icon, flat);
     }
 
@@ -213,6 +248,47 @@ public static class Injection
             BigMemory = true, Settings = r.Settings, Smdh = art.Smdh, Banner = art.Banner,
         });
         return Write(r.OutputPath, r.RomPath, cia, id, [], log);
+    }
+
+    /// <summary>Makes a DS forwarder CIA.</summary>
+    /// <exception cref="InjectorException">An input is unusable; the message says which.</exception>
+    public static InjectionResult RunNds(NdsRequest r, IProgress<string>? log = null)
+    {
+        log?.Report("Reading the ROM's header");
+        var info = ReadNds(r.RomPath);
+        var launch = NdsInjector.LaunchPath(r.SdFolder, Path.GetFileName(r.RomPath));
+
+        log?.Report("Drawing the icon and banner");
+        using var art = MakeArt(new ArtInputs
+        {
+            System = GameSystem.Nds, Title = r.Title, Picture = r.Picture, Year = r.Year, Cartridge = r.Cartridge,
+            Publisher = info.Publisher, IconPicture = info.Icon,
+        });
+
+        var id = r.UniqueId ?? SuggestId(info.Header, NdsIdFirst, NdsIdLast);
+        log?.Report("Building the CIA");
+        var cia = NdsInjector.Inject(new NdsOptions
+        {
+            UniqueId = id, Title = r.Title, GameCode = info.GameCode, LaunchPath = launch, Smdh = art.Smdh, Banner = art.Banner,
+        });
+        return Write(r.OutputPath, r.RomPath, cia, id,
+            [$"The CIA starts {launch} from the SD card: keep the ROM there under that name.",
+             "The console needs nds-bootstrap with YANBF's forwarder files (bootstrap.cia installed and /_nds/ntr-forwarder/sdcard.nds)."], log);
+    }
+
+    /// <summary>Reads a DS ROM's header and banner without loading the whole ROM.</summary>
+    /// <exception cref="InjectorException">The file cannot be read or is not a DS ROM.</exception>
+    public static NdsRomInfo ReadNds(string path)
+    {
+        try
+        {
+            using var rom = File.OpenRead(path);
+            return NdsRomInfo.Read(rom);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            throw new InjectorException($"Could not read {path}: {e.Message}");
+        }
     }
 
     private static SKBitmap Picture(byte[]? data, string tag)

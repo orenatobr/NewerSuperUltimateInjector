@@ -11,6 +11,8 @@ public enum CartridgeKind
     Gba,
     /// <summary>A Nintendo 64 cartridge: taller and squarer, with a narrower connector foot.</summary>
     N64,
+    /// <summary>A Nintendo DS game card: a small, nearly square card with its contacts on the back.</summary>
+    Ds,
 }
 
 /// <summary>
@@ -27,8 +29,11 @@ public static class CartridgeBanner
     /// <summary>Height in texture pixels of the label region; the picture is cropped to the proportion of the label.</summary>
     public static int LabelHeightOf(CartridgeKind kind) => kind == CartridgeKind.Gba ? 120 : 160;
 
-    /// <summary>Width in texture pixels of the label region: a GBA label is 2:1 (as on the real cartridge), an N64 label is nearly square (taller than wide).</summary>
-    public static int LabelWidthOf(CartridgeKind kind) => kind == CartridgeKind.Gba ? 240 : 140;
+    /// <summary>Width in texture pixels of the label region: a GBA label is 2:1 (as on the real cartridge), an N64 and a DS label are nearly square (taller than wide).</summary>
+    public static int LabelWidthOf(CartridgeKind kind) => kind switch { CartridgeKind.Gba => 240, CartridgeKind.N64 => 140, _ => 144 };
+
+    // The DS label leaves this region of the atlas free (x, y, width, height): the contacts on the back of the card are drawn there.
+    private const int ContactsX = 146, ContactsWidth = 108, ContactsHeight = 40;
 
     /// <summary>The animation: seconds at rest facing the front, then seconds for one turn (30 frames per second in the file).</summary>
     private const float RestFrames = 150, TurnFrames = 60, EndFrames = 300;
@@ -112,9 +117,33 @@ public static class CartridgeBanner
     private sealed record Shape(
         Vector2[][] Pieces, Vector2[] Outline, Vector2 LabelCenter, Vector2 LabelSize, float Depth, float ConnectorY,
         float Recess, float Chamfer, float Bevel,
-        Vector4[]? Marks = null, Vector2[][]? Decals = null, int DarkFrom = 1, Vector4 Back = default, Vector4[]? BackMarks = null, Vector4? BackColumn = null, int MarkCell = CellDark);
+        Vector4[]? Marks = null, Vector2[][]? Decals = null, int DarkFrom = 1, Vector4 Back = default, Vector4[]? BackMarks = null, Vector4? BackColumn = null, int MarkCell = CellDark,
+        float CutBottomLeft = 0, Vector4? Contacts = null);
 
-    private static Shape ShapeOf(CartridgeKind kind) => kind == CartridgeKind.Gba
+    private static Shape ShapeOf(CartridgeKind kind) => kind == CartridgeKind.Ds
+        // DS game card (33 x 35 x 3.8 mm, 13.2 x 14 x 1.52 here), measured on a photo: a nearly square body with small rounded top
+        // corners, a step on each side near the bottom (lower on the right), a label that takes most of the front with a large cut at
+        // its bottom left corner, an arrow under it and, on the back, a row of contacts.
+        ? new Shape(
+            [
+                [new(-6.6f, -5.3f), new(6.6f, -5.9f), new(6.6f, 6.65f), new(6.45f, 6.9f), new(6.2f, 7f), new(-6.2f, 7f), new(-6.45f, 6.9f), new(-6.6f, 6.65f)],
+                [new(-6.35f, -6.2f), new(-5.95f, -6.75f), new(-5.4f, -7f), new(6f, -7f), new(6.35f, -6.7f), new(6.35f, -5.889f), new(-6.35f, -5.311f)],
+            ],
+            [
+                new(-6.35f, -6.2f), new(-5.95f, -6.75f), new(-5.4f, -7f), new(6f, -7f), new(6.35f, -6.7f), new(6.35f, -5.889f), new(6.6f, -5.9f),
+                new(6.6f, 6.65f), new(6.45f, 6.9f), new(6.2f, 7f), new(-6.2f, 7f), new(-6.45f, 6.9f), new(-6.6f, 6.65f), new(-6.6f, -5.3f),
+                new(-6.35f, -5.311f),
+            ],
+            new Vector2(0, 0.21f), new Vector2(10.9f, 12.05f), 1.52f, -7f,
+            Recess: 0.1f, Chamfer: 0.25f, Bevel: 0.18f,
+            Marks: [new(-6.05f, -5.9f, 0.05f, 0.55f), new(6.05f, -6.35f, 0.05f, 0.4f)],
+            Decals: [[new(-0.75f, -6.1f), new(0, -6.65f), new(0.75f, -6.1f)]],
+            MarkCell: CellWallShade,
+            DarkFrom: 99,
+            Back: new Vector4(0, 2.2f, 5.2f, 2.6f),
+            CutBottomLeft: 1.15f,
+            Contacts: new Vector4(0, -4.6f, 5.4f, 1.4f))
+        : kind == CartridgeKind.Gba
         // GBA cartridge (65 x 35 x 8 mm, 24 x 13 x 3 here), measured on two photos of a real one: a flange across the top (full width,
         // rounded top corners, about a fifth of the height), a body a little narrower under it, a foot a little narrower still for
         // the last third, and a 2:1 label that takes most of the body. The back has a raised column in the middle with a screw
@@ -277,6 +306,16 @@ public static class CartridgeBanner
 
         // The back: the screw holes, a dark frame and the label, seen from behind (so the texture runs from +X to -X).
         BackQuad(mesh, At, s, back);
+        if (s.Contacts is { } pins)
+        {
+            // seen from behind, so the texture runs from +X to -X
+            float u0 = (ContactsX + 1f) / AtlasWidth, u1 = (ContactsX + ContactsWidth - 1f) / AtlasWidth;
+            float vTop = 1 - 1f / AtlasHeight, vBottom = 1 - (ContactsHeight - 1f) / AtlasHeight;
+            float l0 = pins.X - pins.Z, r0 = pins.X + pins.Z, b0 = pins.Y - pins.W, t0 = pins.Y + pins.W;
+            mesh.Polygon(
+                [At(new(l0, b0), back - 0.04f, u1, vBottom), At(new(r0, b0), back - 0.04f, u0, vBottom), At(new(r0, t0), back - 0.04f, u0, vTop), At(new(l0, t0), back - 0.04f, u1, vTop)],
+                -Vector3.UnitZ);
+        }
         mesh.PlateStart = mesh.Indices.Count;
         AddPlate(mesh, plateWidth, plateHeight, -ModelHeight / 2 + plateHeight / 2);
         return mesh;
@@ -286,9 +325,10 @@ public static class CartridgeBanner
     private static List<Vector2> LabelHole(Shape s)
     {
         var (l, r, c) = (s.LabelCenter - s.LabelSize / 2, s.LabelCenter + s.LabelSize / 2, s.Chamfer);
+        var bl = s.CutBottomLeft > 0 ? s.CutBottomLeft : c; // a DS card has one corner cut much more than the others
         return c <= 0
             ? [l, new(r.X, l.Y), r, new(l.X, r.Y)]
-            : [new(l.X + c, l.Y), new(r.X - c, l.Y), new(r.X, l.Y + c), new(r.X, r.Y - c), new(r.X - c, r.Y), new(l.X + c, r.Y), new(l.X, r.Y - c), new(l.X, l.Y + c)];
+            : [new(l.X + bl, l.Y), new(r.X - c, l.Y), new(r.X, l.Y + c), new(r.X, r.Y - c), new(r.X - c, r.Y), new(l.X + c, r.Y), new(l.X, r.Y - c), new(l.X, l.Y + bl)];
     }
 
     /// <summary>The part of a convex polygon on the left of the line from <paramref name="a"/> to <paramref name="b"/> (still convex).</summary>
@@ -447,7 +487,8 @@ public static class CartridgeBanner
         var atlas = new SKBitmap(AtlasWidth, AtlasHeight, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         using var c = new SKCanvas(atlas);
         c.Clear(new SKColor(40, 42, 50));
-        using (var art = Images.Cover(label, LabelWidthOf(kind), LabelHeightOf(kind), 0.35))
+        using (var cover = kind == CartridgeKind.Ds ? WithoutSpine(label) : null)
+        using (var art = Images.Cover(cover ?? label, LabelWidthOf(kind), LabelHeightOf(kind), 0.35))
             c.DrawBitmap(art, 0, 0);
 
         // The plate: the grey of its edge fills the texture around it, so the rounded corners do not show a different colour.
@@ -457,8 +498,10 @@ public static class CartridgeBanner
         c.Save();
         c.Translate(0, PlateTop);
         c.Scale(1, 0.5f);
-        Styles.DrawTallPlate(c, plate, kind == CartridgeKind.Gba ? "GBA" : "N64");
+        Styles.DrawTallPlate(c, plate, TagOf(kind));
         c.Restore();
+
+        if (kind == CartridgeKind.Ds) DrawContacts(c);
 
         // Greys only: every channel of a texel is stored in 4 bits, and unequal channels would tint the steps of a gradient.
         if (kind == CartridgeKind.Gba)
@@ -472,6 +515,18 @@ public static class CartridgeBanner
             Cell(c, CellWallLit, Scale(92, 1f), Scale(80, 1f));
             Cell(c, CellWallShade, Scale(40, 1f), Scale(30, 1f));
             Cell(c, CellDecal, Scale(56, 1f), Scale(70, 1f));
+        }
+        else if (kind == CartridgeKind.Ds)
+        {
+            // the dark grey plastic of a DS card
+            Cell(c, CellFront, Scale(94, 1f), Scale(80, 1f));
+            Cell(c, CellBack, Scale(78, 1f), Scale(66, 1f));
+            Cell(c, CellSide, Scale(58, 1f), Scale(46, 1f));
+            Cell(c, CellLit, Scale(126, 1f), Scale(110, 1f));
+            Cell(c, CellShade, Scale(52, 1f), Scale(40, 1f));
+            Cell(c, CellWallLit, Scale(86, 1f), Scale(74, 1f));
+            Cell(c, CellWallShade, Scale(38, 1f), Scale(28, 1f));
+            Cell(c, CellDecal, Scale(50, 1f), Scale(44, 1f));
         }
         else
         {
@@ -491,27 +546,58 @@ public static class CartridgeBanner
     }
 
     /// <summary>
+    /// A DS box has the "Nintendo DS" spine strip down its left side, which the label of a real card does not have. A picture with
+    /// the shape of a DS box (about 1.11 wide) loses that strip; any other picture (a label, a title screen) is left as it is.
+    /// </summary>
+    private static SKBitmap? WithoutSpine(SKBitmap picture)
+    {
+        var aspect = (double)picture.Width / picture.Height;
+        if (aspect is < 1.07 or > 1.17) return null;
+        var strip = (int)Math.Round(picture.Width * 0.11);
+        var art = new SKBitmap(picture.Width - strip, picture.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+        using var c = new SKCanvas(art);
+        c.DrawBitmap(picture, -strip, 0);
+        return art;
+    }
+
+    private static string TagOf(CartridgeKind kind) => kind switch { CartridgeKind.Gba => "GBA", CartridgeKind.N64 => "N64", _ => "NDS" };
+
+    /// <summary>The contacts of a DS card: a dark slot with seventeen gold pins.</summary>
+    private static void DrawContacts(SKCanvas c)
+    {
+        using var slot = new SKPaint { Color = new SKColor(34, 34, 34) };
+        c.DrawRect(ContactsX, 0, ContactsWidth, ContactsHeight, slot);
+        using var gold = new SKPaint { Color = new SKColor(221, 187, 85) };
+        using var worn = new SKPaint { Color = new SKColor(153, 119, 51) };
+        for (var i = 0; i < 17; i++)
+        {
+            c.DrawRect(ContactsX + 4 + i * 6, 4, 4, 26, gold);
+            c.DrawRect(ContactsX + 4 + i * 6, 30, 4, 7, worn);
+        }
+    }
+
+    /// <summary>
     /// The label on the back: charcoal with the title and year, a code strip and lines standing in for fine print. It is drawn at the
     /// real proportion of the label and then squeezed into the 40 rows of the atlas. Nothing of Nintendo's is used.
     /// </summary>
     private static void DrawBack(SKCanvas c, CartridgeKind kind, string title, string? year)
     {
-        var gba = kind == CartridgeKind.Gba;
+        var plain = kind != CartridgeKind.N64; // GBA and DS: lines in the plastic itself, no sticker
         var aspect = BackAspect(ShapeOf(kind));
         var (w, h) = (AtlasWidth, (int)MathF.Round(AtlasWidth / aspect));
         using var art = new SKBitmap(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         using (var k = new SKCanvas(art))
         {
             // A GBA cartridge has a recess of the plastic's own colour with embossed lines; an N64 one has a dark sticker.
-            k.Clear(gba ? new SKColor(62, 62, 62) : new SKColor(84, 88, 100));
+            k.Clear(plain ? new SKColor(62, 62, 62) : new SKColor(84, 88, 100));
             using var face = Styles.Face();
-            using (var edge = new SKPaint { Color = gba ? new SKColor(96, 96, 96) : new SKColor(120, 124, 136), IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2 })
+            using (var edge = new SKPaint { Color = plain ? new SKColor(96, 96, 96) : new SKColor(120, 124, 136), IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 2 })
                 k.DrawRect(new SKRect(4, 4, w - 4, h - 4), edge);
 
-            using var ink = new SKPaint { Color = gba ? new SKColor(140, 140, 140) : new SKColor(232, 232, 236), IsAntialias = true };
-            using var dim = new SKPaint { Color = gba ? new SKColor(110, 110, 110) : new SKColor(196, 198, 206), IsAntialias = true };
+            using var ink = new SKPaint { Color = plain ? new SKColor(140, 140, 140) : new SKColor(232, 232, 236), IsAntialias = true };
+            using var dim = new SKPaint { Color = plain ? new SKColor(110, 110, 110) : new SKColor(196, 198, 206), IsAntialias = true };
             var line = string.IsNullOrWhiteSpace(year) ? title : $"{title} ({year})";
-            if (gba)
+            if (plain)
             {
                 // an empty oval where the maker's mark would be, the title and the console under it
                 using var oval = new SKPaint { Color = dim.Color, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 3 };
@@ -524,7 +610,7 @@ public static class CartridgeBanner
                     break;
                 }
                 using var tagFont = new SKFont(face, 16);
-                k.DrawText("GBA", w / 2f, h * 0.88f, SKTextAlign.Center, tagFont, dim);
+                k.DrawText(TagOf(kind), w / 2f, h * 0.88f, SKTextAlign.Center, tagFont, dim);
             }
             else
             {

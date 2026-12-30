@@ -5,6 +5,16 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-30
+
+### Added
+
+- **Nintendo DS.** A third mode makes one CIA per DS game. A DS game runs in the console's DS mode, which cannot read inside a CIA,
+  so the CIA is a forwarder (the stub of YANBF 1.6.3, MIT, built from source by `nds/build.sh`): it starts the ROM from the SD card with
+  nds-bootstrap. The banner is the app's own 3D DS game card (label from your picture, contacts on the back), the icon is the ROM's
+  own DS icon in the Virtual Console frame, the publisher comes from the ROM and the CIA is named `[CIA][NDS] ...`. The console needs
+  YANBF's bootstrap.cia and sdcard.nds. No DS CIA of this app has been run on a console yet.
+
 ## [1.11.6] - 2026-12-30
 
 ### Changed

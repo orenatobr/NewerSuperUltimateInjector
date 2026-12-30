@@ -13,6 +13,25 @@ public static class Styles
     /// <summary>48x48 icon: a bevel, a black square and the game's 4:3 picture on it.</summary>
     public static SKBitmap Icon(SKBitmap picture)
     {
+        var o = Bevel(SKColors.Black);
+        using var c = new SKCanvas(o);
+        using var pic = Images.Cover(picture, 40, 30);
+        c.DrawBitmap(pic, 4, 9);
+        return o;
+    }
+
+    /// <summary>The same bevel around a game's own square icon, drawn at its real size on white, as the DS menu shows it.</summary>
+    public static SKBitmap SquareIcon(SKBitmap icon)
+    {
+        var o = Bevel(SKColors.White);
+        using var c = new SKCanvas(o);
+        using var pic = Images.Resize(icon, 32, 32);
+        c.DrawBitmap(pic, 8, 8);
+        return o;
+    }
+
+    private static SKBitmap Bevel(SKColor screen)
+    {
         var o = new SKBitmap(48, 48, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         using var c = new SKCanvas(o);
         c.Clear(SKColors.Black);
@@ -25,9 +44,8 @@ public static class Styles
         Band(44, 0, 2, 48, 139, 141, 139); Band(46, 0, 2, 48, 180, 174, 180);
         Band(0, 0, 48, 2, 255, 250, 255); Band(0, 2, 48, 2, 98, 101, 98);
         Band(0, 44, 48, 2, 190, 187, 197); Band(0, 46, 48, 2, 100, 101, 98);
-        Band(4, 4, 40, 40, 0, 0, 0);
-        using var pic = Images.Cover(picture, 40, 30);
-        c.DrawBitmap(pic, 4, 9);
+        using var fill = new SKPaint { Color = screen };
+        c.DrawRect(4, 4, 40, 40, fill);
         return o;
     }
 

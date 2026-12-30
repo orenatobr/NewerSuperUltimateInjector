@@ -1,3 +1,4 @@
+using System.Text;
 using Injector.Core;
 using Injector.Core.Formats;
 using Injector.Core.Gba;
@@ -41,6 +42,14 @@ internal static class SelfTest
                 var n = Ncch.Parse(Cia.Parse(File.ReadAllBytes(r.Path)).Content);
                 var rom = RomFsBuilder.Read(n.RomFs).Single(f => f.Path == "game/Game (USA).z64").Data;
                 return rom.Length == 0x20000 && Bin.U32Be(rom, 0) == 0x80371240;
+            });
+            var ndsRom = Path.Combine(dir, "Game (USA).nds");
+            File.WriteAllBytes(ndsRom, Synthetic.NdsRom());
+            Check("DS forwarder CIA", () =>
+            {
+                var r = Injection.RunNds(new NdsRequest { RomPath = ndsRom, OutputPath = Path.Combine(dir, "d.cia"), Title = "Self Test", SdFolder = "/roms/nds", Cartridge = true });
+                var n = Ncch.Parse(Cia.Parse(File.ReadAllBytes(r.Path)).Content);
+                return Encoding.UTF8.GetString(RomFsBuilder.Read(n.RomFs).Single().Data) == "sd:/roms/nds/Game (USA).nds";
             });
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }

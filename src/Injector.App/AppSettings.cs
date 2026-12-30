@@ -14,8 +14,11 @@ public sealed class AppSettings
     /// <summary>Folder of the user's cartridge label pictures.</summary>
     public string? LabelFolder { get; set; }
 
-    /// <summary>Last mode: <c>gba</c> or <c>n64</c>.</summary>
+    /// <summary>Last mode: <c>gba</c>, <c>n64</c> or <c>nds</c>.</summary>
     public string Mode { get; set; } = "gba";
+
+    /// <summary>Folder of the SD card where the DS ROMs are.</summary>
+    public string SdFolder { get; set; } = "/roms/nds";
 
     /// <summary>The folder of the app's own data.</summary>
     public static string Folder { get; } =
