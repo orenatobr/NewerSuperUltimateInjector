@@ -1,6 +1,7 @@
 using Injector.Core;
 using Injector.Core.Art;
 using Injector.Core.Formats;
+using Injector.Core.N64;
 using SkiaSharp;
 using Xunit;
 
@@ -287,6 +288,65 @@ public class CartridgeTests
         Assert.Equal(5, model.Bones[1].Billboard);                  // the plate's bone always faces it, about the Y axis
         var animation = Assert.Single(model.Animations);
         Assert.Equal(["banner"], animation.Tracks.Select(t => t.Target).Distinct().ToArray()); // nothing animates the plate's bone
+    }
+
+    public static TheoryData<string, string> LongTitles => new()
+    {
+        { "Castlevania: Legacy of Darkness", "1999" },
+        { "Ogre Battle 64: Person of Lordly Caliber", "2000" },
+        { "The Legend of Zelda: Majora's Mask", "2000" },
+        { "Mario & Luigi: Superstar Saga", "2003" },
+        { "Pokemon Mystery Dungeon: Red Rescue Team", "2006" },
+    };
+
+    [Theory]
+    [MemberData(nameof(LongTitles))]
+    public void A_long_title_gets_a_two_line_plate_with_letters_big_enough_to_read_on_the_console(string title, string year)
+    {
+        // On a 3DS the plate is about 150 pixels wide for 256 texels: a title squeezed into one line shrank to 8 texels, 5 pixels.
+        var plate = Styles.Layout(title, year);
+        Assert.True(plate.Tall);
+        Assert.Equal(2, plate.Lines.Length);
+        Assert.Equal(title, string.Join(' ', plate.Lines));                 // nothing was cut
+        Assert.True(plate.Size >= Styles.ReadableSize, $"{title}: letters of {plate.Size} texels");
+        Assert.InRange(plate.Condense, 0.9f, 1f);                           // the font of a Linux runner is a little wider than Arial
+    }
+
+    [Fact]
+    public void Every_game_the_app_knows_and_the_longest_title_stay_readable_on_the_plate()
+    {
+        var titles = N64Catalog.Known.Values.Select(k => (k.Title, Year: k.Year.ToString())).ToList();
+        Assert.True(titles.Count >= 30);
+        foreach (var (title, year) in titles)
+        {
+            var plate = Styles.Layout(title, year);
+            Assert.True(plate.Size >= Styles.ReadableSize, $"{title}: letters of {plate.Size} texels");
+            Assert.InRange(plate.Lines.Length, 1, 2);
+            Assert.DoesNotContain("…", string.Concat(plate.Lines));          // the games of the catalog are never cut
+        }
+
+        // a title nobody would give a game still keeps letters of the smallest readable size, narrowed and cut with an ellipsis
+        var absurd = Styles.Layout("The Extraordinarily Long Adventures of a Very Small Plumber in a Very Large Castle", "1999");
+        Assert.True(absurd.Tall);
+        Assert.True(absurd.Size >= Styles.ReadableSize);
+        Assert.InRange(absurd.Condense, 0.75f, 1f);
+        Assert.EndsWith("…", absurd.Lines[^1]);
+    }
+
+    [Theory]
+    [MemberData(nameof(Kinds))]
+    public void The_plate_face_is_eight_times_as_wide_as_tall_and_four_times_for_two_lines(CartridgeKind kind)
+    {
+        float Aspect(string title)
+        {
+            using var label = Colors();
+            var model = Assert.Single(new Cgfx(CartridgeBanner.BuildModel(kind, label, title, "1999")).Models());
+            var shape = Assert.Single(model.Meshes).Shape;
+            var corners = shape.SubMeshes[1].Triangles.Select(i => shape.Positions[i]).ToList();
+            return (corners.Max(p => p.X) - corners.Min(p => p.X)) / (corners.Max(p => p.Y) - corners.Min(p => p.Y));
+        }
+        Assert.Equal(8f, Aspect("My Game"), 2);
+        Assert.Equal(4f, Aspect("Castlevania: Legacy of Darkness"), 2);
     }
 
     [Theory]

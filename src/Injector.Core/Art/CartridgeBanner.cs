@@ -52,8 +52,9 @@ public static class CartridgeBanner
     /// <summary>Builds the CGFX model of the cartridge and its name plate.</summary>
     public static byte[] BuildModel(CartridgeKind kind, SKBitmap label, string title, string? year)
     {
-        var mesh = Geometry(kind);
-        using var atlas = Atlas(kind, label, title, year);
+        var plate = Styles.Layout(title, year);
+        var mesh = Geometry(kind, plate.Tall ? 4f : 8f);
+        using var atlas = Atlas(kind, label, title, year, plate);
         return Assemble(Banner.Resource("banner-model.cgfx"), mesh, Pica.Encode(atlas, PicaFormat.Rgba4));
     }
 
@@ -199,7 +200,7 @@ public static class CartridgeBanner
     // The light comes from the upper left of the picture: edges that face it are lit, edges that face away are shaded.
     private static readonly Vector2 Light = Vector2.Normalize(new Vector2(-0.45f, 0.9f));
 
-    private static Mesh Geometry(CartridgeKind kind)
+    private static Mesh Geometry(CartridgeKind kind, float plateAspect)
     {
         var s = ShapeOf(kind);
         var mesh = new Mesh();
@@ -209,11 +210,11 @@ public static class CartridgeBanner
         var width = s.Outline.Max(p => p.X) - s.Outline.Min(p => p.X);
         var middle = (top + s.Outline.Min(p => p.Y)) / 2;
 
-        // The cartridge is scaled so that it, the gap and the plate (as wide as most of the cartridge, 8 times as wide as tall) fit
-        // the height of the model, and it sits at the top of it.
-        var k = (ModelHeight - PlateGap) / (height + PlateWidthShare * width / 8);
+        // The cartridge is scaled so that it, the gap and the plate (as wide as most of the cartridge, 8 times as wide as tall, or 4
+        // times for a long title in two lines) fit the height of the model, and it sits at the top of it.
+        var k = (ModelHeight - PlateGap) / (height + PlateWidthShare * width / plateAspect);
         var plateWidth = PlateWidthShare * width * k;
-        var plateHeight = plateWidth / 8;
+        var plateHeight = plateWidth / plateAspect;
         var cartridgeY = ModelHeight / 2 - height * k / 2;
 
         // The bone of the base model sits one unit up, so the geometry is moved down to stay centred on the screen.
@@ -441,7 +442,7 @@ public static class CartridgeBanner
 
     // ---- texture ----
 
-    private static SKBitmap Atlas(CartridgeKind kind, SKBitmap label, string title, string? year)
+    private static SKBitmap Atlas(CartridgeKind kind, SKBitmap label, string title, string? year, Styles.PlateLayout plate)
     {
         var atlas = new SKBitmap(AtlasWidth, AtlasHeight, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         using var c = new SKCanvas(atlas);
@@ -452,7 +453,18 @@ public static class CartridgeBanner
         // The plate: the grey of its edge fills the texture around it, so the rounded corners do not show a different colour.
         using (var edge = new SKPaint { Color = new SKColor(170, 174, 182) })
             c.DrawRect(0, PlateTop, AtlasWidth, PlateHeight, edge);
-        Styles.DrawPlate(c, new SKRect(2, PlateTop + 2, AtlasWidth - 2, PlateTop + PlateHeight - 2), title, year, kind == CartridgeKind.Gba ? "GBA" : "N64", 3);
+        var tag = kind == CartridgeKind.Gba ? "GBA" : "N64";
+        if (plate.Tall)
+        {
+            // two lines: drawn in 256x64 and squeezed to the 32 rows of the plate, which the model stretches back to a 4:1 face
+            c.Save();
+            c.Translate(0, PlateTop);
+            c.Scale(1, 0.5f);
+            Styles.DrawTallPlate(c, plate, year, tag);
+            c.Restore();
+        }
+        else
+            Styles.DrawPlate(c, new SKRect(2, PlateTop + 2, AtlasWidth - 2, PlateTop + PlateHeight - 2), title, year, tag, 3);
 
         // Greys only: every channel of a texel is stored in 4 bits, and unequal channels would tint the steps of a gradient.
         if (kind == CartridgeKind.Gba)
