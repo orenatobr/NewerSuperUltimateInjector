@@ -82,9 +82,10 @@ Nintendo's is in it. The proportions, the recessed label, the curved band and ch
 
 ![A GBA and an N64 cartridge at rest, turning and back](docs/screenshots/cartridge.png)
 
-**It has not been tried on a console yet.** The model was checked by reading it back with the app's
-own CGFX reader, which follows the layout of real banners, and by drawing it, but the HOME Menu is stricter than any reader.
-If it misbehaves after installing, delete the title under Settings, Data Management, and install the same game with the option unticked.
+**The N64 cartridge has been seen in the HOME Menu of a New 3DS XL** (turning, with the plate still); the GBA one has not been tried on a
+console yet. The model is also checked by reading it back with the app's own CGFX reader and by drawing it, but the HOME Menu is
+stricter than any reader. If it misbehaves after installing, delete the title under Settings, Data Management, and install the same
+game with the option unticked. A long title is drawn in two lines on a taller plate, so that the letters stay readable on the small screen.
 
 N64 ROMs can be `.z64`, `.v64` or `.n64`. The 31 games the author had already installed keep their old title IDs, names and
 years, so reinstalling one replaces it.

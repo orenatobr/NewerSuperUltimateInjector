@@ -5,6 +5,18 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.11.2] - 2026-12-30
+
+### Changed
+
+- **A long title is readable on the plate of the 3D cartridge.** A photo from a New 3DS XL showed "Castlevania: Legacy of Darkness
+  (1999)" at about 5 pixels tall: the title shrank to fit one line. A title that would need letters smaller than 12 texels (about
+  7 pixels on the console) now goes on a taller plate (4:1 instead of 8:1) in two lines, split after a colon or a dash when that
+  reads well, with the console tag and the year in the badge. The letters grow from 8 to 18 texels for that game. Short titles
+  keep the single line they had; the cartridge is a little smaller when the plate is tall. A title too long even for that gets
+  narrower letters and, as a last resort, an ellipsis; none of the 31 N64 games the app knows needs it.
+- The README says that the N64 cartridge has now been seen in the HOME Menu of a New 3DS XL.
+
 ## [1.11.1] - 2026-12-30
 
 ### Fixed
