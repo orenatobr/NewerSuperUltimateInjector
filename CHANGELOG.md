@@ -5,6 +5,17 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.11.1] - 2026-12-30
+
+### Fixed
+
+- **The name plate under the 3D cartridge still turned with it on a real 3DS.** A photo from a New 3DS XL running 1.11.0 showed the
+  plate skewed like the cartridge, although the model keeps the plate on its own bone that no animation moves. The plate is now
+  bound to that bone as a rigid part (the cartridge keeps the plain binding it had), and its bone keeps the plain model's
+  turn-to-face-the-camera flag about the Y axis, so it keeps facing the front whatever the console does with the first bone's turn.
+  This is a change of the model's binding, made after reading how the format binds parts to bones; it needs the 3DS to confirm it.
+  The preview in the window is unchanged: it already showed the plate still.
+
 ## [1.11.0] - 2026-12-27
 
 ### Changed
