@@ -5,6 +5,16 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.11.6] - 2026-12-30
+
+### Changed
+
+- **The region and the revision in the name of a CIA come from the ROM.** 1.11.5 copied the tags of the ROM's file name, so a ROM
+  named `... (WLD) (Rev 0)` gave `(WLD) (Rev 0)` whatever the game was. Now the name is the ROM's file name without its tags, then
+  the region the header says (`USA`, `EUR`, `JPN`, `KOR`, `CHN`; `WLD` only when the header has no region) and the revision the
+  header says: `[CIA][GBA] Legend of Zelda, The - The Minish Cap (EUR) (Rev 0).cia`. It works for a ROM with any file name, in any byte
+  order for N64. A fix of a mistake of 1.11.5 is in the same release: the comment of `SuggestId` was separated from its function.
+
 ## [1.11.5] - 2026-12-30
 
 ### Changed

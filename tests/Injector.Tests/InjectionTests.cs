@@ -216,11 +216,41 @@ public class CoverTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => Task.FromResult(f(request.RequestUri!.ToString()));
     }
 
-    [Theory]
-    [InlineData(GameSystem.N64, "Castlevania - Legacy of Darkness (USA)", "[CIA][N64] Castlevania - Legacy of Darkness (USA).cia")]
-    [InlineData(GameSystem.N64, "Banjo-Kazooie (USA) (Rev 1)", "[CIA][N64] Banjo-Kazooie (USA) (Rev 1).cia")]
-    [InlineData(GameSystem.Gba, "Lunar Legend (USA)", "[CIA][GBA] Lunar Legend (USA).cia")]
-    [InlineData(GameSystem.Gba, "Game: The Sequel (EUR)", "[CIA][GBA] Game_ The Sequel (EUR).cia")]   // a character the file system dislikes becomes an underscore
-    public void The_default_name_of_a_cia_is_the_console_tag_and_the_name_of_the_rom(GameSystem system, string romStem, string expected) =>
-        Assert.Equal(expected, Injection.OutputFileName(system, romStem));
+    private static byte[] GbaWith(char destination, byte revision)
+    {
+        var rom = Fixtures.GbaRom(2 << 20, "TESTROM", "AB" + "C" + destination);
+        rom[0xBC] = revision;
+        return rom;
+    }
+
+    private static byte[] N64With(char destination, byte revision)
+    {
+        var rom = Fixtures.N64Rom();   // big endian
+        rom[0x3E] = (byte)destination;
+        rom[0x3F] = revision;
+        return rom;
+    }
+
+    [Fact]
+    public void The_default_name_of_a_cia_is_the_console_tag_the_name_of_the_rom_and_the_region_and_revision_of_its_header()
+    {
+        // the file name's own tags are dropped: the header says the region and the revision
+        Assert.Equal("[CIA][GBA] Legend of Zelda, The - The Minish Cap (EUR) (Rev 0).cia",
+            Injection.OutputFileName(GameSystem.Gba, GbaWith('P', 0), "Legend of Zelda, The - The Minish Cap (WLD) (Rev 0)"));
+        Assert.Equal("[CIA][GBA] Lunar Legend (USA) (Rev 2).cia", Injection.OutputFileName(GameSystem.Gba, GbaWith('E', 2), "Lunar Legend (USA)"));
+        Assert.Equal("[CIA][GBA] Mother 3 (JPN) (Rev 0).cia", Injection.OutputFileName(GameSystem.Gba, GbaWith('J', 0), "Mother 3"));   // a name with no tags
+        Assert.Equal("[CIA][N64] Banjo-Kazooie (USA) (Rev 1).cia",
+            Injection.OutputFileName(GameSystem.N64, N64With('E', 1), "Banjo-Kazooie (USA) (Rev 1)"));
+        Assert.Equal("[CIA][N64] Diddy Kong Racing (EUR) (Rev 0).cia",
+            Injection.OutputFileName(GameSystem.N64, N64With('P', 0), "Diddy Kong Racing (USA) (En,Fr) (Rev 1)"));   // the header wins over the file name
+    }
+
+    [Fact]
+    public void The_default_name_of_a_cia_reads_the_header_of_an_n64_rom_in_any_byte_order_and_keeps_a_name_safe()
+    {
+        var z64 = N64With('J', 3);
+        var v64 = (byte[])z64.Clone();
+        for (var i = 0; i < v64.Length; i += 2) (v64[i], v64[i + 1]) = (v64[i + 1], v64[i]);
+        Assert.Equal("[CIA][N64] Game_ The Sequel (JPN) (Rev 3).cia", Injection.OutputFileName(GameSystem.N64, v64, "Game: The Sequel (Japan)"));
+    }
 }

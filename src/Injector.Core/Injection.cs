@@ -70,18 +70,38 @@ public static class Injection
     public const uint N64IdFirst = 0xF7800, N64IdLast = 0xF7FFF;
 
     /// <summary>
+    /// The default file name of a CIA: <c>[CIA][GBA] Name - Subtitle (USA) (Rev 1).cia</c>. The name is the ROM's file name without its
+    /// tags (the region, languages and revision of No-Intro names); the region (USA, EUR, JPN...) and the revision are the ones the ROM's
+    /// own header says, so they are there for a ROM with any file name.
+    /// </summary>
+    /// <param name="system">The console of the game.</param>
+    /// <param name="rom">The ROM, in any byte order.</param>
+    /// <param name="romFileStem">The ROM's file name without extension.</param>
+    public static string OutputFileName(GameSystem system, byte[] rom, string romFileStem)
+    {
+        var gba = system == GameSystem.Gba;
+        byte[] header = gba ? rom : N64RomInfo.ToBigEndian(rom);
+        // the destination (last letter of the game code) and the version byte
+        var destination = gba ? (char)header[0xAF] : (char)header[0x3E];
+        var revision = gba ? header[0xBC] : header[0x3F];
+        var region = destination switch
+        {
+            'E' or 'N' => "USA",
+            'J' => "JPN",
+            'K' => "KOR",
+            'C' => "CHN",
+            'P' or 'D' or 'F' or 'I' or 'S' or 'X' or 'Y' or 'Z' or 'H' or 'L' or 'W' or 'U' => "EUR",
+            _ => "WLD",
+        };
+        var name = System.Text.RegularExpressions.Regex.Replace(romFileStem, @"\s*[\(\[][^\)\]]*[\)\]]", "").Trim();
+        if (name.Length == 0) name = romFileStem;
+        return $"[CIA][{(gba ? "GBA" : "N64")}] {N64.N64Injector.SafeName(name)} ({region}) (Rev {revision}).cia";
+    }
+
+    /// <summary>
     /// A stable unique ID for a ROM: the same ROM always gets the same one, so installing it again updates the title
     /// in place instead of adding a copy to the HOME Menu.
     /// </summary>
-    /// <summary>
-    /// The default file name of a CIA: <c>[CIA][GBA] Name - Subtitle (USA) (Rev 1).cia</c>, the console tag and then the name of the ROM
-    /// file (No-Intro names already carry the subtitle after a dash, the region and the revision).
-    /// </summary>
-    /// <param name="system">The console of the game.</param>
-    /// <param name="romFileStem">The ROM's file name without extension.</param>
-    public static string OutputFileName(GameSystem system, string romFileStem) =>
-        $"[CIA][{(system == GameSystem.Gba ? "GBA" : "N64")}] {N64.N64Injector.SafeName(romFileStem)}.cia";
-
     public static uint SuggestId(byte[] rom, uint first, uint last) => first + Bin.Crc32(rom) % (last - first + 1);
 
     /// <summary>
