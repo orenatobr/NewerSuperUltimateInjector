@@ -9,6 +9,8 @@ public enum GameSystem
     Gba,
     /// <summary>Nintendo 64, through ctr64.</summary>
     N64,
+    /// <summary>Nintendo DS, as a forwarder that starts the ROM from the SD card with nds-bootstrap.</summary>
+    Nds,
 }
 
 /// <summary>Finds a title screen for a ROM in the public libretro-thumbnails collection (only when the user asks).</summary>
@@ -23,7 +25,12 @@ public static partial class Covers
     /// </summary>
     public static IReadOnlyList<string> Urls(GameSystem system, string romFileStem, bool cover = false)
     {
-        var repo = system == GameSystem.Gba ? "Nintendo_-_Game_Boy_Advance" : "Nintendo_-_Nintendo_64";
+        var repo = system switch
+        {
+            GameSystem.Gba => "Nintendo_-_Game_Boy_Advance",
+            GameSystem.N64 => "Nintendo_-_Nintendo_64",
+            _ => "Nintendo_-_Nintendo_DS",
+        };
         var names = new[] { romFileStem, RevisionTag().Replace(romFileStem, "").Trim() }.Distinct().Select(Safe).Distinct().ToList();
         var order = cover ? new[] { "Named_Boxarts", "Named_Titles", "Named_Snaps" } : new[] { "Named_Titles", "Named_Snaps", "Named_Boxarts" };
         return (from folder in order

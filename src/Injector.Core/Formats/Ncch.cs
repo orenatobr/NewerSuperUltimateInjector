@@ -49,6 +49,21 @@ public sealed class Ncch
         }
     }
 
+    /// <summary>
+    /// Gives the title a new unique ID and ExeFS name: title ID in the header and the extended header, and the first eight
+    /// ASCII characters of <paramref name="title"/>. Returns the new title ID.
+    /// </summary>
+    public ulong Retitle(uint uniqueId, string title)
+    {
+        var tid = TitleIds.Make(ProgramId, uniqueId);
+        TitleIds.PatchExHeader(ExHeader, tid);
+        var name = Encoding.ASCII.GetBytes(new string(title.Select(c => c is >= ' ' and < (char)127 ? c : '?').ToArray()));
+        Array.Clear(ExHeader, 0, 8);
+        name.AsSpan(0, Math.Min(8, name.Length)).CopyTo(ExHeader);
+        ProgramId = PartitionId = tid;
+        return tid;
+    }
+
     /// <summary>Parses a decrypted NCCH.</summary>
     /// <exception cref="InjectorException">The data is not an NCCH, or its content is encrypted.</exception>
     public static Ncch Parse(byte[] d) => Bin.Guard(() => ParseCore(d), "The template's content");

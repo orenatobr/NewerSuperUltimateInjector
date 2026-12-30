@@ -14,6 +14,7 @@ using Injector.Core;
 using Injector.Core.Formats;
 using Injector.Core.Gba;
 using Injector.Core.N64;
+using Injector.Core.Nds;
 
 namespace Injector.App;
 
@@ -28,12 +29,13 @@ public sealed partial class MainWindow : Window
     private string? _romPath, _lastResult;
     private GbaRomInfo? _gba;
     private N64RomInfo? _n64;
+    private NdsRomInfo? _nds;
     private string _defaultSettings = N64Settings.Build(); // what the settings box shows until the user edits it
     private uint _suggestedId;
     private byte[]? _picture;
     private bool _titleEdited, _outEdited, _busy, _loading, _pictureFromFolder;
     private string _autoTitle = "", _autoOut = "";
-    private string? _outName; // [CIA][GBA|N64] name (REGION) (Rev N).cia of the ROM that is loaded
+    private string? _outName; // [CIA][GBA|N64|NDS] name (REGION) (Rev N).cia of the ROM that is loaded
     private CancellationTokenSource? _preview;
     private readonly BannerAnimator _animator;
 
@@ -49,13 +51,16 @@ public sealed partial class MainWindow : Window
         Opened += (_, _) => _animator.SetVisible(true);
         Closed += (_, _) => _animator.Dispose();
         PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) _animator.SetVisible(IsVisible); };
-        VersionText.Text = $"Version {Version}. Game Boy Advance and Nintendo 64 games as installable 3DS titles.";
+        VersionText.Text = $"Version {Version}. Game Boy Advance, Nintendo 64 and Nintendo DS games on the 3DS HOME Menu.";
         SaveCombo.ItemsSource = new[] { "Automatic (detected from the ROM)" }.Concat(Enum.GetValues<GbaSave>().Select(SaveName)).ToList();
         SaveCombo.SelectedIndex = 0;
         SettingsBox.Text = _defaultSettings;
 
         ModeGba.IsCheckedChanged += (_, _) => { if (ModeGba.IsChecked == true) SwitchMode(GameSystem.Gba); };
         ModeN64.IsCheckedChanged += (_, _) => { if (ModeN64.IsChecked == true) SwitchMode(GameSystem.N64); };
+        ModeNds.IsCheckedChanged += (_, _) => { if (ModeNds.IsChecked == true) SwitchMode(GameSystem.Nds); };
+        SdFolderBox.Text = _settings.SdFolder;
+        SdFolderBox.TextChanged += (_, _) => { _settings.SdFolder = SdFolderBox.Text ?? ""; AfterEdit(); };
         AboutButton.Click += async (_, _) => await new AboutWindow().ShowDialog(this);
         RomBrowse.Click += async (_, _) => await BrowseRomAsync();
         OutBrowse.Click += async (_, _) => await BrowseOutputAsync();
@@ -76,9 +81,11 @@ public sealed partial class MainWindow : Window
         Cartridge.IsCheckedChanged += (_, _) => AfterEdit();
 
         _loading = true;
-        if (_settings.Mode == "n64") ModeN64.IsChecked = true;
+        var last = _settings.Mode switch { "n64" => GameSystem.N64, "nds" => GameSystem.Nds, _ => GameSystem.Gba };
+        if (last == GameSystem.N64) ModeN64.IsChecked = true;
+        if (last == GameSystem.Nds) ModeNds.IsChecked = true;
         _loading = false;
-        SwitchMode(_settings.Mode == "n64" ? GameSystem.N64 : GameSystem.Gba);
+        SwitchMode(last);
         _ = SetLabelFolderAsync(_settings.LabelFolder is { } lf && Directory.Exists(lf) ? lf : null);
     }
 
@@ -118,15 +125,16 @@ public sealed partial class MainWindow : Window
         _loading = true;
         _mode = mode;
         var gba = mode == GameSystem.Gba;
-        _settings.Mode = gba ? "gba" : "n64";
-        _romPath = null; _gba = null; _n64 = null; _titleEdited = _outEdited = false;
+        _settings.Mode = mode switch { GameSystem.N64 => "n64", GameSystem.Nds => "nds", _ => "gba" };
+        _romPath = null; _gba = null; _n64 = null; _nds = null; _titleEdited = _outEdited = false;
         UseDefaultSettings(N64Settings.Build());
         RomPath.Text = ""; TitleBox.Text = ""; YearBox.Text = ""; OutPath.Text = ""; _autoTitle = _autoOut = ""; _outName = null; _picture = null; _lastResult = null;
         ResultText.Text = ""; NotesList.ItemsSource = null; LogBox.Text = ""; ShowButton.IsVisible = false;
         SetStatus(RomDot, RomStatus, "", gba ? "No ROM chosen" : "No ROM chosen");
         SetPicture(null, null);
         SavePanel.IsVisible = gba;
-        N64Panel.IsVisible = !gba;
+        N64Panel.IsVisible = mode == GameSystem.N64;
+        NdsPanel.IsVisible = mode == GameSystem.Nds;
         RomBrowseText.Text = "Browse";
         SaveHint.Text = "";
         _loading = false;
@@ -150,9 +158,13 @@ public sealed partial class MainWindow : Window
 
     private async Task BrowseRomAsync()
     {
-        var gba = Mode == GameSystem.Gba;
-        var path = await PickAsync(gba ? "Choose a GBA ROM" : "Choose an N64 ROM", gba ? "GBA ROM" : "N64 ROM",
-            gba ? ["*.gba", "*.agb", "*.bin"] : ["*.z64", "*.v64", "*.n64", "*.rom"], _settings.RomFolder);
+        var (title, name, patterns) = Mode switch
+        {
+            GameSystem.Gba => ("Choose a GBA ROM", "GBA ROM", new[] { "*.gba", "*.agb", "*.bin" }),
+            GameSystem.N64 => ("Choose an N64 ROM", "N64 ROM", ["*.z64", "*.v64", "*.n64", "*.rom"]),
+            _ => ("Choose a DS ROM", "DS ROM", ["*.nds"]),
+        };
+        var path = await PickAsync(title, name, patterns, _settings.RomFolder);
         if (path is not null) await LoadRomAsync(path);
     }
 
@@ -191,10 +203,18 @@ public sealed partial class MainWindow : Window
         RomPath.Text = path;
         try
         {
-            var data = await File.ReadAllBytesAsync(path);
             var stem = Path.GetFileNameWithoutExtension(path);
+            // A DS ROM can be hundreds of MiB and stays on the SD card: only its header and banner are read.
+            _nds = Mode == GameSystem.Nds ? await Task.Run(() => Injection.ReadNds(path)) : null;
+            var data = _nds?.Header ?? await File.ReadAllBytesAsync(path);
             _outName = Injection.OutputFileName(Mode, data, stem);
-            if (Mode == GameSystem.Gba)
+            if (_nds is not null)
+            {
+                _suggestedId = Injection.SuggestId(_nds.Header, Injection.NdsIdFirst, Injection.NdsIdLast);
+                SetStatus(RomDot, RomStatus, "good", $"DS ROM, game code {_nds.GameCode}, {new FileInfo(path).Length / 1024.0 / 1024.0:0.#} MiB");
+                SetDefaults(CleanTitle(stem));
+            }
+            else if (Mode == GameSystem.Gba)
             {
                 _gba = GbaRomInfo.Read(data);
                 _suggestedId = Injection.SuggestId(data, Injection.GbaIdFirst, Injection.GbaIdLast);
@@ -217,7 +237,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception e) when (e is InjectorException or IOException or UnauthorizedAccessException)
         {
-            _gba = null; _n64 = null; _outName = null;
+            _gba = null; _n64 = null; _nds = null; _outName = null;
             UseDefaultSettings(N64Settings.Build());
             SetStatus(RomDot, RomStatus, "bad", e.Message);
         }
@@ -331,7 +351,7 @@ public sealed partial class MainWindow : Window
     private void AfterEdit(bool suggestOutput = false)
     {
         if (_loading) return;
-        var gba = Mode == GameSystem.Gba;
+        SdHint.Text = SdHintText();
         if (suggestOutput && !_outEdited && _romPath is not null && !string.IsNullOrWhiteSpace(TitleBox.Text))
         {
             _loading = true;
@@ -343,7 +363,7 @@ public sealed partial class MainWindow : Window
 
         var problems = new List<string>();
         if (_romPath is null) problems.Add("choose a ROM");
-        else if ((gba ? _gba : (object?)_n64) is null) problems.Add("choose a usable ROM");
+        else if ((Mode switch { GameSystem.Gba => _gba, GameSystem.N64 => _n64, _ => (object?)_nds }) is null) problems.Add("choose a usable ROM");
         if (string.IsNullOrWhiteSpace(TitleBox.Text)) problems.Add("type a name");
         var idBad = IdAuto.IsChecked != true && ParsedId() is null;
         if (idBad) problems.Add("fix the title ID");
@@ -357,6 +377,14 @@ public sealed partial class MainWindow : Window
         BuildButton.IsEnabled = problems.Count == 0 && !_busy;
         BuildHint.Text = problems.Count == 0 ? "" : "To continue: " + string.Join(", ", problems) + ".";
         SchedulePreview();
+    }
+
+    /// <summary>The line the CIA will hand to nds-bootstrap, or why the folder cannot be used.</summary>
+    private string SdHintText()
+    {
+        if (Mode != GameSystem.Nds || _romPath is null) return "";
+        try { return "The CIA starts " + NdsInjector.LaunchPath(SdFolderBox.Text ?? "", Path.GetFileName(_romPath)); }
+        catch (InjectorException e) { return e.Message; }
     }
 
     private void SchedulePreview()
@@ -393,6 +421,7 @@ public sealed partial class MainWindow : Window
         System = Mode, Title = string.IsNullOrWhiteSpace(TitleBox.Text) ? "Game name" : TitleBox.Text!.Trim(),
         Picture = _picture, Year = string.IsNullOrWhiteSpace(YearBox.Text) ? null : YearBox.Text!.Trim(),
         Cartridge = Cartridge.IsChecked == true,
+        Publisher = _nds?.Publisher, IconPicture = _nds?.Icon,
     };
 
     // ---- build ---------------------------------------------------------------------------------------------------
@@ -418,6 +447,15 @@ public sealed partial class MainWindow : Window
                     Save = ChosenSave, Picture = _picture, Year = year, Cartridge = Cartridge.IsChecked == true,
                 };
                 job = () => Injection.RunGba(req, log);
+            }
+            else if (Mode == GameSystem.Nds)
+            {
+                var req = new NdsRequest
+                {
+                    RomPath = _romPath!, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id,
+                    SdFolder = SdFolderBox.Text ?? "", Picture = _picture, Year = year, Cartridge = Cartridge.IsChecked == true,
+                };
+                job = () => Injection.RunNds(req, log);
             }
             else
             {
@@ -467,7 +505,7 @@ public sealed partial class MainWindow : Window
 
     // ---- hooks for the self-test ---------------------------------------------------------------------------------
 
-    internal void Pick(GameSystem system) { if (system == GameSystem.N64) ModeN64.IsChecked = true; else ModeGba.IsChecked = true; }
+    internal void Pick(GameSystem system) => (system switch { GameSystem.N64 => ModeN64, GameSystem.Nds => ModeNds, _ => ModeGba }).IsChecked = true;
     internal void SetTitle(string t) { TitleBox.Text = t; _titleEdited = t != _autoTitle; }
     internal void SetOutput(string p) { OutPath.Text = p; _outEdited = p != _autoOut; }
     internal string TitleValue => TitleBox.Text ?? "";
@@ -482,6 +520,8 @@ public sealed partial class MainWindow : Window
     internal bool PictureFromFolder => _picture is not null && _pictureFromFolder;
     internal Task UseLabelFolderAsync(string? folder) => SetLabelFolderAsync(folder);
     internal GameSystem ActiveMode => Mode;
-    internal bool SavePanelShown => SavePanel.IsVisible && !N64Panel.IsVisible;
+    internal bool SavePanelShown => SavePanel.IsVisible && !N64Panel.IsVisible && !NdsPanel.IsVisible;
+    internal bool PanelShownFor(GameSystem system) =>
+        SavePanel.IsVisible == (system == GameSystem.Gba) && N64Panel.IsVisible == (system == GameSystem.N64) && NdsPanel.IsVisible == (system == GameSystem.Nds);
     internal bool IconShown => IconPreview.Source is not null && BannerPreview.Source is not null;
 }

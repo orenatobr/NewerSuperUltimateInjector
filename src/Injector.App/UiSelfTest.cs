@@ -28,12 +28,12 @@ internal static class UiSelfTest
 
             // Going GBA -> N64 -> GBA must leave the window in GBA mode (it stayed in N64: the radio button's event arrived while the
             // other one still looked checked).
-            foreach (var system in new[] { GameSystem.N64, GameSystem.Gba, GameSystem.N64, GameSystem.Gba })
+            foreach (var system in new[] { GameSystem.N64, GameSystem.Gba, GameSystem.Nds, GameSystem.N64, GameSystem.Gba })
             {
                 w.Pick(system);
                 await Task.Delay(400); await Pump();
                 Shot(w, $"switch-{system}");
-                Check($"picking {system} shows {system}'s mode and panel", w.ActiveMode == system && w.SavePanelShown == (system == GameSystem.Gba));
+                Check($"picking {system} shows {system}'s mode and panel", w.ActiveMode == system && w.PanelShownFor(system));
             }
             w.Pick(GameSystem.Gba);
             await Pump();
@@ -113,6 +113,25 @@ internal static class UiSelfTest
             Check("N64 CIA written with the cartridge banner", cartResult is not null
                 && new Injector.Core.Art.Cgfx(Injector.Core.Art.Banner.Parse(Ncch.Parse(Cia.Parse(File.ReadAllBytes(cartResult.Path)).Content).ExeFs.Get("banner")).Cgfx).Models()[0].Animations.Count == 1);
             w.SetCartridge(false);
+
+            var nds = Path.Combine(dir, "Hero DS (Europe).nds");
+            File.WriteAllBytes(nds, Synthetic.NdsRom("ABCP"));
+            w.Pick(GameSystem.Nds);
+            await Pump();
+            await w.LoadRomAsync(nds);
+            Check("DS ROM recognised", w.RomStatusText.Contains("ABCP") && w.TitleValue == "Hero DS");
+            w.SetOutput(Path.Combine(dir, "herods.cia"));
+            w.SetCartridge(true);
+            await Task.Delay(700); await Pump();
+            await ShownAsync(w);
+            Check("DS preview drawn and ready to build", w.IconShown && w.CanBuild);
+            Shot(w, "nds-cartridge");
+            var ndsResult = await w.BuildAsync();
+            Check("DS CIA written", ndsResult is not null && Cia.Parse(File.ReadAllBytes(ndsResult.Path)).TitleId >> 32 == 0x00040000);
+            w.SetCartridge(false);
+            w.Pick(GameSystem.N64);
+            await Pump();
+            await w.LoadRomAsync(n64);
 
             w.SetOutput(n64);
             await Pump();

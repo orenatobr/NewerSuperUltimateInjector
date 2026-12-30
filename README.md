@@ -2,12 +2,14 @@
 
 _Named after Asdolo's New Super Ultimate Injector, whose Virtual Console method it follows for GBA. It is an independent project with no code or files from that tool._
 
-Turns Game Boy Advance and Nintendo 64 games into CIAs that install on a 3DS with custom firmware and start from the HOME
-Menu like any other title. There is a macOS app (Apple silicon) and a Windows exe (x64), with the same window.
+Turns Game Boy Advance, Nintendo 64 and Nintendo DS games into CIAs that install on a 3DS with custom firmware and start from the
+HOME Menu like any other title. There is a macOS app (Apple silicon) and a Windows exe (x64), with the same window.
 
 ![NewerSuperUltimateInjector, Game Boy Advance mode](docs/screenshots/gba.png)
 
 ![NewerSuperUltimateInjector, Nintendo 64 mode](docs/screenshots/n64.png)
+
+![The DS game card banner at rest and turning](docs/screenshots/ds-card.png)
 
 - **Game Boy Advance** uses the Virtual Console method of [New Super Ultimate Injector](https://gamebrew.org/wiki/New_Super_Ultimate_Injector_3DS)
   (Asdolo): the ROM goes into a Virtual Console GBA title, so the 3DS runs it with its own GBA hardware mode.
@@ -15,8 +17,11 @@ Menu like any other title. There is a macOS app (Apple silicon) and a Windows ex
   on the 3DS). It needs a **New 3DS**: every CIA is built in ctr64's 178 MB memory mode, which an Old 3DS does not have. The
   emulator is inside the app. The title behaves like a Virtual Console one: HOME button prompt, the notice on the bottom screen,
   and the same banner, sound and icon.
+- **Nintendo DS** makes one CIA per game that is a **forwarder**: a DS game runs in the console's DS mode, which cannot read
+  anything inside a CIA, so the ROM stays on the SD card and the CIA tells [nds-bootstrap](https://github.com/DS-Homebrew/nds-bootstrap)
+  which file to start. See [Nintendo DS](#nintendo-ds).
 
-**Neither needs a file of yours.** Both can be made from the ROM alone: the app has its own base for a GBA Virtual Console title,
+**None needs a file of yours.** All can be made from the ROM alone: the app has its own base for a GBA Virtual Console title,
 and draws its own banner and icon in the Virtual Console look (a framed screen and a name plate on the banner model, the icon bevel, and
 its own jingle). The preview shows the banner animated as the HOME Menu will play it: the 3D model turns and, for a cartridge, spins.
 The GBA base is written by the app itself and is **experimental**: see Status.
@@ -39,7 +44,7 @@ blocked by Gatekeeper; the command above avoids that. You can also take the file
 
 ## Use
 
-1. Pick **Game Boy Advance** or **Nintendo 64** at the top.
+1. Pick **Game Boy Advance**, **Nintendo 64** or **Nintendo DS** at the top.
 2. Choose the ROM. The app fills in the name (edit it) and a title ID. The ID is derived from the ROM, so the same game always
    gets the same one and a new CIA replaces the old title instead of adding a copy.
 3. Optionally a picture for the banner and the icon, and where to save. The preview shows the result.
@@ -49,10 +54,11 @@ blocked by Gatekeeper; the command above avoids that. You can also take the file
 |---|---|---|
 | Save memory | GBA | Detected from the ROM (SRAM, EEPROM, Flash, clock). EEPROM games do not say if they have 8 or 64 KiB, so 8 KiB is assumed; if saving fails, choose 64 KiB. |
 | Game settings | N64 | `settings.txt` of the game: filter, frame skip, button map and the rest. ctr64 also edits it from its own menu on the console. Some games can start with their own defaults, for example Pokémon Stadium 2 (frame skip off). |
-| Year | both | Written on the banner plate ("Released: 1998"). Filled in for the games the author already had. |
-| Picture | both | A title screen or box art in PNG or JPEG; without one a placeholder is drawn. **Download** looks the ROM's file name up in [libretro-thumbnails](https://github.com/libretro-thumbnails) on GitHub, only when you press it. |
-| Cartridge labels folder | both | A folder of your own pictures (for example a pack of cartridge labels) named like the ROMs. When the ROM is chosen, the picture with the same name is taken for you; a picture you chose by hand is never replaced. Names are compared ignoring case, region tags and punctuation. Subfolders up to three levels deep are searched. |
-| 3D cartridge banner | both | **On by default.** The banner is a cartridge (a GBA or an N64 one) with the picture on its label and, under it, a plate with the console, the name and the year. It rests facing you for five seconds, then turns once around (showing the back of the cartridge), and repeats; the plate stays where it is. The preview plays exactly that. **Download** then looks for the box art first and crops it to the shape of the label. The icon keeps the Virtual Console frame. Untick it for a flat banner in the Virtual Console style (purple frame for GBA, green for N64). See below. |
+| SD card folder | DS | The folder of the card that holds the ROM, `/roms/nds` to start with. The file name must be the same on the card. |
+| Year | all | Written on the banner plate ("Released: 1998"). Filled in for the games the author already had. |
+| Picture | all | A title screen or box art in PNG or JPEG; without one a placeholder is drawn. **Download** looks the ROM's file name up in [libretro-thumbnails](https://github.com/libretro-thumbnails) on GitHub, only when you press it. |
+| Cartridge labels folder | all | A folder of your own pictures (for example a pack of cartridge labels) named like the ROMs. When the ROM is chosen, the picture with the same name is taken for you; a picture you chose by hand is never replaced. Names are compared ignoring case, region tags and punctuation. Subfolders up to three levels deep are searched. |
+| 3D cartridge banner | all | **On by default.** The banner is a cartridge (a GBA or an N64 one, or a DS game card) with the picture on its label and, under it, a plate with the console, the name and the year. It rests facing you for five seconds, then turns once around (showing the back of the cartridge), and repeats; the plate stays where it is. The preview plays exactly that. **Download** then looks for the box art first and crops it to the shape of the label. The icon keeps the Virtual Console frame. Untick it for a flat banner in the Virtual Console style (purple frame for GBA, green for N64). See below. |
 
 Two things to know about the N64 settings on the console. The settings of a `games/<ROM>.txt` file that already exists on the SD
 card win over the ones inside the CIA, so a new default (for example the frame skip of Pokémon Stadium 2) does not show on a
@@ -87,10 +93,26 @@ console yet. The model is also checked by reading it back with the app's own CGF
 stricter than any reader. If it misbehaves after installing, delete the title under Settings, Data Management, and install the same
 game with the option unticked. The plate is always the same shape: a title that fits is one line in the middle of it, a longer one takes two lines (the year follows the title), so that the letters stay readable on the small screen.
 
-The CIA is named `[CIA][GBA|N64] <name> (<REGION>) (Rev N).cia`: the ROM's file name without its tags, then the region (`USA`, `EUR`, `JPN`...) and the revision that the ROM's header says, so `Castlevania - Legacy of Darkness (USA).z64` gives `[CIA][N64] Castlevania - Legacy of Darkness (USA) (Rev 0).cia`. Name the ROM `Name - Subtitle` and the subtitle is in the CIA's name. The name can be edited in the window.
+The CIA is named `[CIA][GBA|N64|NDS] <name> (<REGION>) (Rev N).cia`: the ROM's file name without its tags, then the region (`USA`, `EUR`, `JPN`...) and the revision that the ROM's header says, so `Castlevania - Legacy of Darkness (USA).z64` gives `[CIA][N64] Castlevania - Legacy of Darkness (USA) (Rev 0).cia`. Name the ROM `Name - Subtitle` and the subtitle is in the CIA's name. The name can be edited in the window.
 
 N64 ROMs can be `.z64`, `.v64` or `.n64`. The 31 games the author had already installed keep their old title IDs, names and
 years, so reinstalling one replaces it.
+
+## Nintendo DS
+
+The console has to be set up for DS forwarders once, the same way [YANBF](https://github.com/YANBForwarder/YANBF) asks for it:
+
+1. YANBF's `bootstrap.cia` installed (it is the DS-mode title the forwarder jumps to).
+2. `sd:/_nds/ntr-forwarder/sdcard.nds` and nds-bootstrap on the card (from the YANBF release, or from TWiLight Menu++ and
+   [NTR Forwarder](https://github.com/RocketRobz/NTR_Forwarder)). A console that already starts YANBF forwarders has all of it.
+
+Then, for each game: put the ROM on the card (for example in `sd:/roms/nds/`), make the CIA with the same folder in the window,
+and install it with FBI. The CIA holds only the path `sd:/<folder>/<file>.nds`, so renaming or moving the ROM on the card breaks
+it: make the CIA again. The icon is the game's own DS icon in the Virtual Console frame, and the publisher is read from the ROM.
+Region and revision in the CIA's name come from the ROM's header (`[CIA][NDS] Castlevania - Order of Ecclesia (EUR) (Rev 0).cia`).
+
+A forwarder made by YANBF has another title ID, so both would show on the HOME Menu. To replace one, untick "Pick it from the ROM"
+and type its title ID; the version of this app's CIAs is higher, so FBI installs over it.
 
 ## Status
 
@@ -104,18 +126,22 @@ What was checked, and how:
 - **N64**: re-injecting the ROM of a CIA that ran on a New 3DS reproduces it byte for byte. A CIA made from a different ROM was
   installed in the Azahar emulator and rendered the game. The unit tests, the self test of the engine and the headless self
   test of the window run on every build, on Linux, macOS and Windows.
+- **Nintendo DS**: the CIA is checked by unit tests and the self tests. The program inside it is byte for byte the one of a YANBF
+  1.6.3 forwarder on a New 3DS XL, and the extended header differs only in the name, the title ID and the signature. **No CIA made
+  by this app has been run on a console yet**, and Azahar does not emulate DS mode.
 - **Windows**: the exe is built and self tested on a Windows runner in CI; it has not been opened on a desktop by hand.
 
 Not included: IPS patching, the sleep and reset button patches, the colour and ghosting modes, and the RetroArch, gpSP and mGBA
-forwarders of New Super Ultimate Injector; nor the other systems it supports (NES, SNES, Game Boy, Mega Drive, and so on).
+forwarders of New Super Ultimate Injector; per-game nds-bootstrap settings; nor the other systems it supports (NES, SNES, Game Boy, Mega Drive, and so on).
 
 ## What is inside
 
 - `src/Injector.Core`: everything that makes a CIA, in plain C# with no native tools: NCCH, ExeFS, RomFS (the IVFC hash tree),
-  CIA with ticket and TMD, SMDH, the LZ11 compression and CGFX textures of banners, the app's own banner and icon art, the GBA footer, the ctr64 template. The
+  CIA with ticket and TMD, SMDH, the LZ11 compression and CGFX textures of banners, the app's own banner and icon art, the GBA footer, the ctr64 and DS forwarder templates. The
   hashes are checked in the tests by a second, independent implementation.
 - `src/Injector.App`: the Avalonia window.
 - `ctr64/`: the ctr64 patch, the script that rebuilds the emulator, and the notes on the GPL source. See [ctr64/README.md](ctr64/README.md).
+- `nds/`: the script that rebuilds the DS forwarder template from YANBF's source.
 - `tools/`: scripts used to make the template and the icon, and small helpers for development.
 - `packaging/`: `macos.sh` and `windows.sh` build the app and the exe.
 
@@ -124,7 +150,7 @@ forwarders of New Super Ultimate Injector; nor the other systems it supports (NE
 You need the .NET 10 SDK.
 
     dotnet build                      # warnings are errors
-    dotnet test                       # 69 tests; the ones that need real CIAs skip themselves
+    dotnet test                       # about 200 tests; the ones that need real CIAs skip themselves
     INJECTOR_SELFTEST=1 dotnet run --project src/Injector.App                      # engine, ends with ALL OK
     INJECTOR_UITEST=1 dotnet run --project src/Injector.App                        # window, headless, ends with ALL PASS
     bash packaging/macos.sh           # dist/NewerSuperUltimateInjector-macos-arm64.zip (on a Mac)
@@ -140,6 +166,7 @@ ROM you choose is read only and never uploaded. The only network request is the 
 ## Credits
 
 - Asdolo, for New Super Ultimate Injector, whose method this follows for GBA. This project shares no code or files with it.
+- lifehackerhansol, for the forwarder of YANBF, and the nds-bootstrap and TWiLight Menu++ teams.
 - gl91306, for ctr64, and the authors of Mupen64Plus-Next and GLideN64 beneath it.
 - 3DSGuy, for makerom and the documentation of the CIA formats, and the 3dbrew wiki.
 - TeconMoon and piratesephiroth, for the injector this window is modelled on.

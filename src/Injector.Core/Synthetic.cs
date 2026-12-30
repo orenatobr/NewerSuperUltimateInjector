@@ -133,4 +133,22 @@ public static class Synthetic
         for (var i = 0x40; i < size; i++) rom[i] = (byte)(i ^ (i >> 8));
         return rom;
     }
+
+    /// <summary>A DS ROM image: a header with a game code and revision and, when asked, a banner with a red icon and three title lines.</summary>
+    public static byte[] NdsRom(string code = "ABCE", byte revision = 0, bool banner = true)
+    {
+        var rom = new byte[0x2000];
+        Encoding.ASCII.GetBytes("TEST GAME").CopyTo(rom, 0);
+        Encoding.ASCII.GetBytes(code).CopyTo(rom, 0x0C);
+        rom[0x1E] = revision;
+        (rom[0x15C], rom[0x15D]) = (0x56, 0xCF); // CRC of the logo, the same in every DS ROM
+        if (!banner) return rom;
+        const int at = 0x1000;
+        Bin.Put32(rom, 0x68, at);
+        rom[at] = 1; // banner version
+        for (var i = 0; i < 0x200; i++) rom[at + 0x20 + i] = 0x11; // every pixel is colour 1 of the palette
+        rom[at + 0x222] = 0x1F; // colour 1: red (BGR555)
+        Encoding.Unicode.GetBytes("Test Game\nSecond Line\nAcme").CopyTo(rom, at + 0x340);
+        return rom;
+    }
 }

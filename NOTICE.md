@@ -31,12 +31,30 @@ NewerSuperUltimateInjector is free software under the GNU GPL version 2 (see [LI
   shapes), no third party material.
 - **ctr64** (`src/Injector.Core/Assets/ctr64-template.cia`): [ctr64](https://github.com/gl91306/ctr64) 0.9.6 by gl91306, GPL-2.0, with
   Mupen64Plus-Next (GPL-2.0) and GLideN64 (GPL-2.0) inside it. The source and the patch that were built are in [ctr64/](ctr64/).
+- **DS forwarder** (`src/Injector.Core/Assets/nds-template.cia`): the 3DS-side stub of
+  [YANBF](https://github.com/YANBForwarder/YANBF), of its 1.6.3 release, compiled unchanged by [nds/build.sh](nds/build.sh), with YANBF's permissions file
+  (only the launch splash is the homebrew one). nds-bootstrap and YANBF's bootstrap are not included. MIT license:
+
+  > YANBF, Copyright (C) 2022-present lifehackerhansol
+  >
+  > Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
+  > files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,
+  > modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software
+  > is furnished to do so, subject to the following conditions:
+  >
+  > The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+  >
+  > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+  > WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT
+  > HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 - [Avalonia](https://avaloniaui.net/) (MIT) and [SkiaSharp](https://github.com/mono/SkiaSharp) (MIT), with their dependencies.
 
 ## Used to build, not shipped
 
 - **makerom** from [Project_CTR](https://github.com/3DSGuy/Project_CTR) (MIT), to pack ctr64 into the CIA the template comes from.
-- devkitPro / devkitARM and libctru, to compile ctr64.
+- devkitPro / devkitARM and libctru, to compile ctr64 and the DS forwarder.
 
 ## Not included
 
