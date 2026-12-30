@@ -5,6 +5,17 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.11.3] - 2026-12-30
+
+### Changed
+
+- **The name plate of the 3D cartridge is always the same shape, and the year is always after the title.** In 1.11.2 a long title
+  moved the year into the badge and a short one kept it in parentheses after the title. Now every plate is 4 times as wide as tall:
+  a title that fits in one line at a good size (14 texels or more) stays in one line, in the middle of the white part of the plate
+  both ways; a longer one goes in two lines, split after a colon or a dash when that costs little, with the year in parentheses at
+  the end of the last line. The badge is the same grey pill with the console tag on every plate. The cartridge is about 15 percent
+  smaller than before on every game, because the plate under it is taller.
+
 ## [1.11.2] - 2026-12-30
 
 ### Changed
