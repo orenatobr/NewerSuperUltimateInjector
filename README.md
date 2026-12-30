@@ -109,7 +109,7 @@ The console has to be set up for DS forwarders once, the same way [YANBF](https:
 Then, for each game: put the ROM on the card (for example in `sd:/roms/nds/`), make the CIA with the same folder in the window,
 and install it with FBI. The CIA holds only the path `sd:/<folder>/<file>.nds`, so renaming or moving the ROM on the card breaks
 it: make the CIA again. The icon is the game's own DS icon in the Virtual Console frame, and the publisher is read from the ROM.
-Region and revision in the CIA's name come from the ROM's header (`[CIA][NDS] New Super Mario Bros. (EUR) (Rev 0).cia`).
+Region and revision in the CIA's name come from the ROM's header (`[CIA][NDS] Castlevania - Order of Ecclesia (EUR) (Rev 0).cia`).
 
 A forwarder made by YANBF has another title ID, so both would show on the HOME Menu. To replace one, untick "Pick it from the ROM"
 and type its title ID; the version of this app's CIAs is higher, so FBI installs over it.
