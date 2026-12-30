@@ -109,23 +109,23 @@ public static class Styles
 
     // ---- the name plate of the 3D cartridge ----
 
-    // The plate lives in a 256x32 piece of the texture. A short title is one line on it (DrawPlate, laid out for 252x28). A long one
-    // would shrink to a size nobody can read on the console (the plate is about 150 pixels wide there, 0.6 pixel per texel), so it
-    // gets a taller plate with two lines: the model gives it a 4:1 face, and the drawing is squeezed to half its height to fit the
-    // same 32 rows (like the back of the cartridge), so on screen the letters are as wide as they are tall.
+    // The plate of the 3D cartridge lives in a 256x32 piece of the texture and is always a tall one: the model gives its face a 4:1
+    // shape, and the drawing is made in 256x64 and squeezed to half its height to fit the 32 rows (like the back of the cartridge), so
+    // on screen the letters are as wide as they are tall. A title that is long for one line would shrink to a size nobody can read on
+    // the console (the plate is about 150 pixels wide there, 0.6 pixel per texel), so it goes in two lines; a title that fits in one
+    // line at a good size stays in one, in the middle of the white part of the plate.
 
     /// <summary>The smallest letter size (in texels, which are 0.6 screen pixels wide) the plate may use; below it the text is unreadable.</summary>
     public const float ReadableSize = 12f;
 
-    private const float OneLineScale = 28f / 24, TallMinSize = ReadableSize, TallMaxSize = 22f;
-    private const float TallLeft = 66f, TallRight = 247f; // where the text goes on the tall plate, in its 256x64 drawing space
+    private const float TallMinSize = ReadableSize, TallMaxSize = 22f, OneLineMinSize = 14f;
+    private const float TallLeft = 66f, TallRight = 247f; // where the text goes on the plate, in its 256x64 drawing space
 
-    /// <summary>How a name plate is drawn: one line on a plate 8 times as wide as tall, or two on one 4 times as wide as tall.</summary>
-    /// <param name="Tall">Two lines on the 4:1 plate.</param>
-    /// <param name="Lines">The text lines (the year is in the badge of a tall plate, after the title on a flat one).</param>
+    /// <summary>How the name plate of the cartridge shows a title.</summary>
+    /// <param name="Lines">The text lines, one or two; the year is in parentheses after the title, which is the end of the last line.</param>
     /// <param name="Size">Letter size in texels.</param>
     /// <param name="Condense">Horizontal scale of the letters (1 is the normal width).</param>
-    public sealed record PlateLayout(bool Tall, string[] Lines, float Size, float Condense);
+    public sealed record PlateLayout(string[] Lines, float Size, float Condense);
 
     /// <summary>Decides how the plate of the 3D cartridge shows <paramref name="title"/>.</summary>
     /// <param name="title">The game's name.</param>
@@ -133,15 +133,20 @@ public static class Styles
     public static PlateLayout Layout(string title, string? year)
     {
         using var face = Face();
-        var line = string.IsNullOrWhiteSpace(year) ? title : $"{title}  ({year})";
-        const float s = OneLineScale;
-        var room = 254f - (2 + 50 * s) - 14 * s;
-        var units = FitUnits(face, line, room, s);
-        if (units * s >= ReadableSize) return new PlateLayout(false, [line], units * s, 1);
-
         var width = TallRight - TallLeft;
+        // the year is where it is on every plate: in parentheses after the title, at the end of the last line
+        var tail = string.IsNullOrWhiteSpace(year) ? "" : $"  ({year})";
+
+        // one line, when the letters can stay big
+        using (var f = new SKFont(face, TallMaxSize))
+        {
+            var one = title + tail;
+            var size = (float)Math.Floor(Math.Min(TallMaxSize, TallMaxSize * width / f.MeasureText(one)));
+            if (size >= OneLineMinSize) return new PlateLayout([one], size, 1);
+        }
+
         var words = title.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        string[] lines = [title];
+        string[] lines = [title + tail];
         if (words.Length > 1)
         {
             // the split that lets the letters be biggest; a split after a colon or a dash reads better, so it wins when it is close
@@ -149,7 +154,7 @@ public static class Styles
             var bestScore = float.MinValue;
             for (var i = 1; i < words.Length; i++)
             {
-                string[] candidate = [string.Join(' ', words[..i]), string.Join(' ', words[i..])];
+                string[] candidate = [string.Join(' ', words[..i]), string.Join(' ', words[i..]) + tail];
                 var wide = Math.Max(probe.MeasureText(candidate[0]), probe.MeasureText(candidate[1]));
                 var score = Math.Min(TallMaxSize, 20 * width / wide) + (candidate[0].EndsWith(':') || words[i] == "-" ? 1.5f : 0);
                 if (score > bestScore) (bestScore, lines) = (score, candidate);
@@ -166,24 +171,31 @@ public static class Styles
         var condense = 1f;
         if (Widest(chosen) > width)
         {
-            // still too wide at the smallest size: narrower letters, then a cut with an ellipsis as the last resort
+            // still too wide at the smallest size: narrower letters, then a cut of the title with an ellipsis (the year stays)
             condense = Math.Max(0.75f, width / Widest(chosen));
             using var f = new SKFont(face, chosen) { ScaleX = condense };
             for (var n = 0; n < lines.Length; n++)
-                while (f.MeasureText(lines[n]) > width && lines[n].Length > 1) lines[n] = lines[n][..^(lines[n].EndsWith('…') ? 2 : 1)].TrimEnd() + "…";
+            {
+                var end = n == lines.Length - 1 ? tail : "";
+                var core = lines[n][..^end.Length];
+                while (f.MeasureText(core + end) > width && core.Length > 1)
+                {
+                    core = core.TrimEnd('…')[..^1].TrimEnd() + "…";
+                    lines[n] = core + end;
+                }
+            }
         }
-        return new PlateLayout(true, lines, chosen, condense);
+        return new PlateLayout(lines, chosen, condense);
     }
 
     /// <summary>
-    /// Draws a tall plate (see <see cref="Layout"/>) into a 256x64 space: the white plate, the grey badge with the console tag and
-    /// the year under it, and the title in two lines.
+    /// Draws the plate (see <see cref="Layout"/>) into a 256x64 space: the white plate, the grey badge with the console tag and
+    /// the title in two lines, with the year in parentheses at the end of the last one.
     /// </summary>
     /// <param name="c">Where to draw (the caller squeezes it to the 32 rows of the texture).</param>
-    /// <param name="layout">The lines and the size.</param>
-    /// <param name="year">Release year, or <c>null</c>.</param>
+    /// <param name="layout">The lines (the year is at the end of the last one) and the size.</param>
     /// <param name="tag">Console tag for the badge, such as "N64".</param>
-    public static void DrawTallPlate(SKCanvas c, PlateLayout layout, string? year, string tag)
+    public static void DrawTallPlate(SKCanvas c, PlateLayout layout, string tag)
     {
         using var face = Face();
         var area = new SKRect(2, 2, 254, 62);
@@ -193,17 +205,14 @@ public static class Styles
             c.DrawRoundRect(area, 6, 6, plate);
             c.DrawRoundRect(area, 6, 6, edge);
         }
-        var badge = new SKRect(7, 7, 59, 57);
+        // the same pill as the one line plate has (46 wide and 4 in from the edge in a plate 24 tall), in the middle of the plate
+        const float unit = 28f / 24;
+        var badge = new SKRect(2 + 4 * unit, 32 - 9.35f, 2 + 50 * unit, 32 + 9.35f);
         using (var grey = new SKPaint { Color = new SKColor(140, 144, 152), IsAntialias = true })
-            c.DrawRoundRect(badge, 8, 8, grey);
-        var hasYear = !string.IsNullOrWhiteSpace(year);
+            c.DrawRoundRect(badge, 4 * unit, 4 * unit, grey);
         using (var white = new SKPaint { Color = SKColors.White, IsAntialias = true })
-        using (var tagFont = new SKFont(face, 20))
-        using (var yearFont = new SKFont(face, 15))
-        {
-            c.DrawText(tag, badge.MidX, hasYear ? 29 : 39, SKTextAlign.Center, tagFont, white);
-            if (hasYear) c.DrawText(year!.Trim(), badge.MidX, 49, SKTextAlign.Center, yearFont, white);
-        }
+        using (var tagFont = new SKFont(face, 12 * unit))
+            c.DrawText(tag, badge.MidX, 32 + 12 * unit * 0.36f, SKTextAlign.Center, tagFont, white);
 
         using var ink = new SKPaint { Color = new SKColor(32, 32, 32), IsAntialias = true };
         using var f = new SKFont(face, layout.Size) { ScaleX = layout.Condense };

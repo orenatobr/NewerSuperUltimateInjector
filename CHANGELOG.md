@@ -5,6 +5,20 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.11.3] - 2026-12-30
+
+### Changed
+
+- **The name plate of the 3D cartridge is always the same shape, and the year is always after the title.** In 1.11.2 a long title
+  moved the year into the badge and a short one kept it in parentheses after the title. Now every plate is 4 times as wide as tall:
+  a title that fits in one line at a good size (14 texels or more) stays in one line, in the middle of the white part of the plate
+  both ways; a longer one goes in two lines, split after a colon or a dash when that costs little, with the year in parentheses at
+  the end of the last line. The badge is the same grey pill with the console tag on every plate.
+- **The plate is the same rectangle under a GBA and under an N64 cartridge.** It used to take its width from the cartridge, so the
+  plate of a GBA started higher than the plate of an N64. Now both have the same size and the same place, and the cartridge fills
+  the room above it: the N64 is about 2 percent smaller than in 1.11.2, the GBA about 4 percent larger. (The preview in the window
+  fits every model to its frame, so a wider cartridge looks smaller there; the console's camera does not move.)
+
 ## [1.11.2] - 2026-12-30
 
 ### Changed

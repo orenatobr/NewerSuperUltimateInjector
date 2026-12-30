@@ -64,7 +64,8 @@ public class CartridgeTests
             Assert.All(sm.Triangles, i => Assert.InRange(i, 0, mesh.Shape.Positions.Length - 1));
         });
         var z = mesh.Shape.Positions.Select(p => p.Z).ToArray();
-        Assert.True(z.Max() - z.Min() > 2.5f, "a cartridge has a thickness");
+        var y = mesh.Shape.Positions.Select(p => p.Y).ToArray();
+        Assert.True(z.Max() - z.Min() > 0.12f * (y.Max() - y.Min()), "a cartridge has a thickness");
         Assert.All(mesh.Shape.TexCoords[0]!, uv => { Assert.InRange(uv.X, 0, 1); Assert.InRange(uv.Y, 0, 1); });
 
         var anim = Assert.Single(model.Animations);
@@ -305,9 +306,8 @@ public class CartridgeTests
     {
         // On a 3DS the plate is about 150 pixels wide for 256 texels: a title squeezed into one line shrank to 8 texels, 5 pixels.
         var plate = Styles.Layout(title, year);
-        Assert.True(plate.Tall);
         Assert.Equal(2, plate.Lines.Length);
-        Assert.Equal(title, string.Join(' ', plate.Lines));                 // nothing was cut
+        Assert.Equal($"{title}  ({year})", string.Join(' ', plate.Lines)); // nothing was cut, and the year is after the title like on the one line plate
         Assert.True(plate.Size >= Styles.ReadableSize, $"{title}: letters of {plate.Size} texels");
         Assert.InRange(plate.Condense, 0.9f, 1f);                           // the font of a Linux runner is a little wider than Arial
     }
@@ -323,19 +323,20 @@ public class CartridgeTests
             Assert.True(plate.Size >= Styles.ReadableSize, $"{title}: letters of {plate.Size} texels");
             Assert.InRange(plate.Lines.Length, 1, 2);
             Assert.DoesNotContain("…", string.Concat(plate.Lines));          // the games of the catalog are never cut
+            Assert.EndsWith($"({year})", plate.Lines[^1]);                  // the year is always after the title
         }
 
         // a title nobody would give a game still keeps letters of the smallest readable size, narrowed and cut with an ellipsis
         var absurd = Styles.Layout("The Extraordinarily Long Adventures of a Very Small Plumber in a Very Large Castle", "1999");
-        Assert.True(absurd.Tall);
         Assert.True(absurd.Size >= Styles.ReadableSize);
         Assert.InRange(absurd.Condense, 0.75f, 1f);
-        Assert.EndsWith("…", absurd.Lines[^1]);
+        Assert.Contains("…", string.Concat(absurd.Lines));
+        Assert.EndsWith("(1999)", absurd.Lines[^1]);                       // only the title is cut, never the year
     }
 
     [Theory]
     [MemberData(nameof(Kinds))]
-    public void The_plate_face_is_eight_times_as_wide_as_tall_and_four_times_for_two_lines(CartridgeKind kind)
+    public void The_plate_face_is_always_four_times_as_wide_as_tall_so_that_it_has_room_for_two_lines(CartridgeKind kind)
     {
         float Aspect(string title)
         {
@@ -345,8 +346,65 @@ public class CartridgeTests
             var corners = shape.SubMeshes[1].Triangles.Select(i => shape.Positions[i]).ToList();
             return (corners.Max(p => p.X) - corners.Min(p => p.X)) / (corners.Max(p => p.Y) - corners.Min(p => p.Y));
         }
-        Assert.Equal(8f, Aspect("My Game"), 2);
+        Assert.Equal(4f, Aspect("My Game"), 2);
         Assert.Equal(4f, Aspect("Castlevania: Legacy of Darkness"), 2);
+    }
+
+    [Fact]
+    public void The_plate_is_the_same_rectangle_under_a_GBA_and_under_an_N64_cartridge()
+    {
+        (float L, float R, float B, float T) PlateBox(CartridgeKind kind)
+        {
+            using var label = Colors();
+            var model = Assert.Single(new Cgfx(CartridgeBanner.BuildModel(kind, label, "My Game", "1999")).Models());
+            var shape = Assert.Single(model.Meshes).Shape;
+            var corners = shape.SubMeshes[1].Triangles.Select(i => shape.Positions[i]).ToList();
+            return (corners.Min(p => p.X), corners.Max(p => p.X), corners.Min(p => p.Y), corners.Max(p => p.Y));
+        }
+        var gba = PlateBox(CartridgeKind.Gba);
+        var n64 = PlateBox(CartridgeKind.N64);
+        Assert.Equal(n64.L, gba.L, 3);
+        Assert.Equal(n64.R, gba.R, 3);
+        Assert.Equal(n64.B, gba.B, 3);
+        Assert.Equal(n64.T, gba.T, 3);   // the top of the plate is at the same height under both
+    }
+
+    [Theory]
+    [InlineData("Banjo-Kazooie", 1)]
+    [InlineData("Lunar Legend", 1)]
+    [InlineData("Castlevania: Legacy of Darkness", 2)]
+    [InlineData("The Legend of Zelda: Majora's Mask", 2)]
+    public void A_title_that_fits_in_one_line_keeps_one_line_and_a_longer_one_takes_two(string title, int lines)
+    {
+        var plate = Styles.Layout(title, "1999");
+        Assert.Equal(lines, plate.Lines.Length);
+        Assert.EndsWith("  (1999)", plate.Lines[^1]);                        // the year is after the title on every plate
+    }
+
+    [Theory]
+    [InlineData("Banjo-Kazooie")]
+    [InlineData("Castlevania: Legacy of Darkness")]
+    public void The_text_of_the_plate_is_in_the_middle_of_its_white_part_both_ways(string title)
+    {
+        var plate = Styles.Layout(title, "1999");
+        using var bmp = new SKBitmap(256, 64);
+        using (var c = new SKCanvas(bmp))
+        {
+            c.Clear(SKColors.White);
+            Styles.DrawTallPlate(c, plate, "N64");
+        }
+        // the dark pixels to the right of the badge are the text; the white part spans x 61..252 and y 2..62
+        int l = 256, r = -1, t = 64, b = -1;
+        for (var y = 6; y < 58; y++)
+            for (var x = 64; x < 250; x++)
+            {
+                var px = bmp.GetPixel(x, y);
+                if (px.Red > 120) continue;
+                (l, r, t, b) = (Math.Min(l, x), Math.Max(r, x), Math.Min(t, y), Math.Max(b, y));
+            }
+        Assert.True(r > l && b > t, "the text was drawn");
+        Assert.InRange((l + r) / 2.0, (61 + 252) / 2.0 - 8, (61 + 252) / 2.0 + 8);   // horizontally in the white part (not under the badge)
+        Assert.InRange((t + b) / 2.0, 32 - 4, 32 + 4);                                // vertically in the middle of the plate
     }
 
     [Theory]
