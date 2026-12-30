@@ -23,10 +23,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       - name: Fonts for the headless renderer
@@ -39,7 +39,7 @@ jobs:
         run: INJECTOR_SELFTEST=1 dotnet run -c Release --no-build --project src/Injector.App
       - name: UI self test (headless) and screenshots
         run: INJECTOR_UITEST=1 INJECTOR_DATA="$RUNNER_TEMP/data" INJECTOR_SCREENSHOTS="$RUNNER_TEMP/shots" dotnet run -c Release --no-build --project src/Injector.App
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ui-screenshots
           path: ${{ runner.temp }}/shots
@@ -49,10 +49,10 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       - name: Build the app
@@ -80,7 +80,7 @@ jobs:
           wait_for 8766
           if INJECTOR_RELEASE_URL=http://127.0.0.1:8766 INJECTOR_APP_DIR="$RUNNER_TEMP/none" bash install.sh; then echo "accepted a wrong checksum"; exit 1; fi
           kill $server $bad
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos-app
           path: |
@@ -94,10 +94,10 @@ jobs:
     env:
       DIST: ${{ github.workspace }}\dist
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       - name: Build the exe
@@ -161,7 +161,7 @@ jobs:
               } finally { Stop-Process -Id $badServer.Id -Force -ErrorAction SilentlyContinue }
           } finally { Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue }
           $global:LASTEXITCODE = 0
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows-exe
           path: |
