@@ -33,6 +33,7 @@ public sealed partial class MainWindow : Window
     private byte[]? _picture;
     private bool _titleEdited, _outEdited, _busy, _loading, _pictureFromFolder;
     private string _autoTitle = "", _autoOut = "";
+    private string? _outName; // [CIA][GBA|N64] name (REGION) (Rev N).cia of the ROM that is loaded
     private CancellationTokenSource? _preview;
     private readonly BannerAnimator _animator;
 
@@ -120,7 +121,7 @@ public sealed partial class MainWindow : Window
         _settings.Mode = gba ? "gba" : "n64";
         _romPath = null; _gba = null; _n64 = null; _titleEdited = _outEdited = false;
         UseDefaultSettings(N64Settings.Build());
-        RomPath.Text = ""; TitleBox.Text = ""; YearBox.Text = ""; OutPath.Text = ""; _autoTitle = _autoOut = ""; _picture = null; _lastResult = null;
+        RomPath.Text = ""; TitleBox.Text = ""; YearBox.Text = ""; OutPath.Text = ""; _autoTitle = _autoOut = ""; _outName = null; _picture = null; _lastResult = null;
         ResultText.Text = ""; NotesList.ItemsSource = null; LogBox.Text = ""; ShowButton.IsVisible = false;
         SetStatus(RomDot, RomStatus, "", gba ? "No ROM chosen" : "No ROM chosen");
         SetPicture(null, null);
@@ -169,7 +170,7 @@ public sealed partial class MainWindow : Window
         {
             Title = "Save the CIA as", DefaultExtension = "cia", ShowOverwritePrompt = true,
             SuggestedFileName = Path.GetFileName(OutPath.Text) is { Length: > 0 } n ? n
-                : _romPath is { } rom ? Injection.OutputFileName(Mode, Path.GetFileNameWithoutExtension(rom)) : SafeFile(TitleBox.Text) + ".cia",
+                : _outName ?? SafeFile(TitleBox.Text) + ".cia",
             FileTypeChoices = [new FilePickerFileType("CIA") { Patterns = ["*.cia"] }],
         };
         var folder = Path.GetDirectoryName(OutPath.Text ?? "") is { Length: > 0 } d ? d : _settings.OutputFolder;
@@ -192,6 +193,7 @@ public sealed partial class MainWindow : Window
         {
             var data = await File.ReadAllBytesAsync(path);
             var stem = Path.GetFileNameWithoutExtension(path);
+            _outName = Injection.OutputFileName(Mode, data, stem);
             if (Mode == GameSystem.Gba)
             {
                 _gba = GbaRomInfo.Read(data);
@@ -215,7 +217,7 @@ public sealed partial class MainWindow : Window
         }
         catch (Exception e) when (e is InjectorException or IOException or UnauthorizedAccessException)
         {
-            _gba = null; _n64 = null;
+            _gba = null; _n64 = null; _outName = null;
             UseDefaultSettings(N64Settings.Build());
             SetStatus(RomDot, RomStatus, "bad", e.Message);
         }
@@ -334,7 +336,7 @@ public sealed partial class MainWindow : Window
         {
             _loading = true;
             _autoOut = Path.Combine(_settings.OutputFolder is { } f && Directory.Exists(f) ? f : Path.GetDirectoryName(_romPath)!,
-                Injection.OutputFileName(Mode, Path.GetFileNameWithoutExtension(_romPath)));
+                _outName ?? SafeFile(TitleBox.Text) + ".cia");
             OutPath.Text = _autoOut;
             _loading = false;
         }
