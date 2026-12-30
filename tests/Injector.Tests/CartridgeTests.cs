@@ -350,6 +350,25 @@ public class CartridgeTests
         Assert.Equal(4f, Aspect("Castlevania: Legacy of Darkness"), 2);
     }
 
+    [Fact]
+    public void The_plate_is_the_same_rectangle_under_a_GBA_and_under_an_N64_cartridge()
+    {
+        (float L, float R, float B, float T) PlateBox(CartridgeKind kind)
+        {
+            using var label = Colors();
+            var model = Assert.Single(new Cgfx(CartridgeBanner.BuildModel(kind, label, "My Game", "1999")).Models());
+            var shape = Assert.Single(model.Meshes).Shape;
+            var corners = shape.SubMeshes[1].Triangles.Select(i => shape.Positions[i]).ToList();
+            return (corners.Min(p => p.X), corners.Max(p => p.X), corners.Min(p => p.Y), corners.Max(p => p.Y));
+        }
+        var gba = PlateBox(CartridgeKind.Gba);
+        var n64 = PlateBox(CartridgeKind.N64);
+        Assert.Equal(n64.L, gba.L, 3);
+        Assert.Equal(n64.R, gba.R, 3);
+        Assert.Equal(n64.B, gba.B, 3);
+        Assert.Equal(n64.T, gba.T, 3);   // the top of the plate is at the same height under both
+    }
+
     [Theory]
     [InlineData("Banjo-Kazooie", 1)]
     [InlineData("Lunar Legend", 1)]

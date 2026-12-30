@@ -210,11 +210,11 @@ public static class CartridgeBanner
         var width = s.Outline.Max(p => p.X) - s.Outline.Min(p => p.X);
         var middle = (top + s.Outline.Min(p => p.Y)) / 2;
 
-        // The cartridge is scaled so that it, the gap and the plate (as wide as most of the cartridge, 4 times as wide as tall: it has
-        // room for two lines) fit the height of the model, and it sits at the top of it.
-        var k = (ModelHeight - PlateGap) / (height + PlateWidthShare * width / PlateAspect);
-        var plateWidth = PlateWidthShare * width * k;
+        // The plate is the same rectangle under every cartridge (4 times as wide as tall: it has room for two lines), so that the plates
+        // of a GBA and an N64 start at the same height; the cartridge is scaled to fill what is left of the model above it and its gap.
+        var plateWidth = PlateWidth;
         var plateHeight = plateWidth / PlateAspect;
+        var k = (ModelHeight - PlateGap - plateHeight) / height;
         var cartridgeY = ModelHeight / 2 - height * k / 2;
 
         // The bone of the base model sits one unit up, so the geometry is moved down to stay centred on the screen.
@@ -419,7 +419,7 @@ public static class CartridgeBanner
     private static Vector2[] Disc(Vector2 center, float radius) =>
         [.. Enumerable.Range(0, 8).Select(i => center + radius * new Vector2(MathF.Cos((i + 0.5f) * MathF.PI / 4), MathF.Sin((i + 0.5f) * MathF.PI / 4)))];
 
-    private const float PlateWidthShare = 0.95f, PlateAspect = 4f;
+    private const float PlateWidth = 14.4f, PlateAspect = 4f;
 
     /// <summary>
     /// The name plate: one face under the cartridge, looking at the camera. It has its own sub mesh bound to its own bone, which
