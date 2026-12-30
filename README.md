@@ -87,6 +87,8 @@ console yet. The model is also checked by reading it back with the app's own CGF
 stricter than any reader. If it misbehaves after installing, delete the title under Settings, Data Management, and install the same
 game with the option unticked. The plate is always the same shape: a title that fits is one line in the middle of it, a longer one takes two lines (the year follows the title), so that the letters stay readable on the small screen.
 
+The CIA is named `[CIA][N64] <ROM file name>.cia` (`[CIA][GBA] ...` for a GBA game), so a ROM called `Castlevania - Legacy of Darkness (USA).z64` gives `[CIA][N64] Castlevania - Legacy of Darkness (USA).cia`: keep the ROMs named in the No-Intro style (name, ` - ` subtitle, `(USA|EUR|JPN)`, `(Rev N)`) and the CIA carries all of it. The name can be edited in the window.
+
 N64 ROMs can be `.z64`, `.v64` or `.n64`. The 31 games the author had already installed keep their old title IDs, names and
 years, so reinstalling one replaces it.
 
