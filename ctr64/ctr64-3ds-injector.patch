@@ -197,7 +197,7 @@ diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/menu.c b/ctr64/src/menu.c
  static gfxScreen_t g_backlight_screen;
  static void menu_backlight(bool on)
  {
-@@ -97,6 +99,136 @@
+@@ -97,6 +99,151 @@
      }
  }
  
@@ -223,7 +223,7 @@ diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/menu.c b/ctr64/src/menu.c
 +/* The two screens in the system language, read when they are drawn (as the console draws them for
 + * Virtual Console titles). Japanese, Chinese, Korean, Dutch and Russian consoles: English. */
 +typedef struct {
-+    const char *title, *body[9], *ask1, *ask2, *lost, *cancel;
++    const char *title, *body[9], *ask1, *ask2, *lost, *cancel, *closing;
 +} VcText;
 +
 +static const VcText *vc_text(void)
@@ -231,22 +231,22 @@ diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/menu.c b/ctr64/src/menu.c
 +    static const VcText text[] = {
 +        [CFG_LANGUAGE_EN] = {"Important Information",
 +            {"If you close your", "Nintendo 3DS system while", "the software is running,", "the system will enter", "Sleep Mode.", "", "When you have finished playing,", "press \xEE\x81\xB3 to end the game", "and return to the HOME Menu."},
-+            "Close this software and", "return to the HOME Menu?", "(Unsaved data will be lost.)", "Cancel"},
++            "Close this software and", "return to the HOME Menu?", "(Unsaved data will be lost.)", "Cancel", "Closing..."},
 +        [CFG_LANGUAGE_PT] = {"Informações Importantes",
 +            {"Se fechar a Consola", "Nintendo 3DS enquanto a", "aplicação está em execução,", "a consola entrará em", "Modo de Descanso.", "", "Quando acabar de jogar,", "prima \xEE\x81\xB3 para terminar o jogo", "e regressar ao Menu HOME."},
-+            "Deseja fechar esta aplicação", "e voltar ao Menu HOME?", "(Perderá dados não guardados.)", "Cancelar"},
++            "Deseja fechar esta aplicação", "e voltar ao Menu HOME?", "(Perderá dados não guardados.)", "Cancelar", "A fechar..."},
 +        [CFG_LANGUAGE_ES] = {"Información importante",
 +            {"Si cierras la consola", "Nintendo 3DS mientras el", "programa está en marcha,", "la consola entrará en", "modo de espera.", "", "Cuando termines de jugar,", "pulsa \xEE\x81\xB3 para salir del juego", "y volver al menú HOME."},
-+            "¿Cerrar este programa y", "volver al menú HOME?", "(Se perderán los datos no guardados.)", "Cancelar"},
++            "¿Cerrar este programa y", "volver al menú HOME?", "(Se perderán los datos no guardados.)", "Cancelar", "Cerrando..."},
 +        [CFG_LANGUAGE_FR] = {"Informations importantes",
 +            {"Si vous fermez la console", "Nintendo 3DS pendant que", "le logiciel est lancé,", "la console passera en", "mode veille.", "", "Quand vous avez fini de jouer,", "appuyez sur \xEE\x81\xB3 pour quitter", "et revenir au menu HOME."},
-+            "Fermer ce logiciel et", "revenir au menu HOME ?", "(Données non sauvegardées perdues.)", "Annuler"},
++            "Fermer ce logiciel et", "revenir au menu HOME ?", "(Données non sauvegardées perdues.)", "Annuler", "Fermeture..."},
 +        [CFG_LANGUAGE_DE] = {"Wichtige Informationen",
 +            {"Wenn du das Nintendo 3DS-", "System schließt, während", "die Software läuft,", "wechselt es in den", "Standby-Modus.", "", "Wenn du fertig gespielt hast,", "drücke \xEE\x81\xB3, um zum", "HOME-Menü zurückzukehren."},
-+            "Diese Software beenden und", "zum HOME-Menü zurückkehren?", "(Ungespeicherte Daten gehen verloren.)", "Abbrechen"},
++            "Diese Software beenden und", "zum HOME-Menü zurückkehren?", "(Ungespeicherte Daten gehen verloren.)", "Abbrechen", "Wird beendet..."},
 +        [CFG_LANGUAGE_IT] = {"Informazioni importanti",
 +            {"Se chiudi la console", "Nintendo 3DS mentre il", "software è in esecuzione,", "la console entrerà in", "modalità riposo.", "", "Quando hai finito di giocare,", "premi \xEE\x81\xB3 per chiudere il gioco", "e tornare al menu HOME."},
-+            "Chiudere questo software e", "tornare al menu HOME?", "(I dati non salvati andranno persi.)", "Annulla"},
++            "Chiudere questo software e", "tornare al menu HOME?", "(I dati non salvati andranno persi.)", "Annulla", "Chiusura..."},
 +    };
 +    static int sys = -1; /* asked once: it cannot change while the app runs */
 +    if (sys < 0) {
@@ -280,6 +280,15 @@ diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/menu.c b/ctr64/src/menu.c
 +        ui_text_fit(UI_W / 2, ui_text_y(UI_SMALL, line_y[i]), UI_SMALL, UI_WHITE, UI_CENTER, UI_W - 8, s->body[i]);
 +}
 +
++/* OK was chosen: closing takes a few seconds (the first time a game is left, its translated code is saved to the SD
++ * card), so the screen says so at once instead of keeping the question up and looking frozen */
++static void draw_closing(void)
++{
++    ui_fill(0, 0, UI_W, UI_H, UI_RGB(0, 0, 0));
++    ui_text_fit(UI_W / 2, ui_text_y(UI_TITLE, UI_H / 2), UI_TITLE, UI_WHITE, UI_CENTER, UI_W - 20, vc_text()->closing);
++    ui_present();
++}
++
 +/* "close and go back to the HOME Menu?": true for OK (A), false for Cancel (B) */
 +static bool home_popup(void)
 +{
@@ -304,12 +313,18 @@ diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/menu.c b/ctr64/src/menu.c
 +        ui_scan(&down, &held, &up);
 +        ui_touch_update(&t, down, held, up);
 +        ui_home_pressed(); /* HOME again: the popup is already open */
-+        if (down & KEY_A)
++        if (down & KEY_A) {
++            draw_closing();
 +            return true;
++        }
 +        if (down & KEY_B)
 +            return false;
-+        if (t.tap && ui_hit(t.x, t.y, x, split, w, y + h - split))
-+            return t.x >= UI_W / 2;
++        if (t.tap && ui_hit(t.x, t.y, x, split, w, y + h - split)) {
++            if (t.x < UI_W / 2)
++                return false;
++            draw_closing();
++            return true;
++        }
 +    }
 +    return false;
 +}
