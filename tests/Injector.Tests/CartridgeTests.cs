@@ -54,7 +54,7 @@ public class CartridgeTests
         using var label = Colors();
         var model = Assert.Single(new Cgfx(CartridgeBanner.BuildModel(kind, label, "My Game", "1999")).Models());
 
-        Assert.All(model.Bones, bone => Assert.Equal(0, bone.Billboard)); // the plain model's bone turns to face the camera, a cartridge must not
+        Assert.Equal(0, model.Bones[0].Billboard); // the plain model's bone turns to face the camera, a cartridge must not (the plate's bone does)
         var mesh = Assert.Single(model.Meshes);
         Assert.InRange(mesh.Shape.Positions.Length, 24, 255); // byte indices
         Assert.All(mesh.Shape.SubMeshes, sm =>
@@ -282,6 +282,9 @@ public class CartridgeTests
         Assert.Equal([0], subMeshes[0].BoneIndices);                // the cartridge turns with the first bone
         Assert.Equal([1], subMeshes[1].BoneIndices);                // the plate sits on the second one
         Assert.Equal(2, subMeshes[1].Triangles.Length / 3);         // one quad
+        Assert.Equal(CgfxSkinning.Rigid, subMeshes[1].Skinning);    // bound to its bone as a rigid part (a part with no skinning turned on a 3DS)
+        Assert.Equal(0, model.Bones[0].Billboard);                  // the cartridge's bone must not face the camera, or it could not turn
+        Assert.Equal(5, model.Bones[1].Billboard);                  // the plate's bone always faces it, about the Y axis
         var animation = Assert.Single(model.Animations);
         Assert.Equal(["banner"], animation.Tracks.Select(t => t.Target).Distinct().ToArray()); // nothing animates the plate's bone
     }

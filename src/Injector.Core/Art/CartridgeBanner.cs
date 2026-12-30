@@ -828,14 +828,18 @@ public static class CartridgeBanner
         plain.AsSpan(BoneObject, BoneObjectSize).CopyTo(b.AsSpan(bone));
         P(bone, names + 8);     // the name
         U(bone + 8, 1);          // the index of the bone
-        U(bone + 0xD4, 0);       // no billboard
+        // The plain bone turns to face the camera about the Y axis (5): that is kept, so whatever the console does with the first
+        // bone's turn, the plate keeps facing the front. The cartridge's own bone has it switched off, or it could not turn.
+        U(bone + 0xD4, 5);
         Dictionary(b, boneDictionary, ("banner", names, Outside(BoneObject)), ("plate", names + 8, bone));
 
         P(subMeshes, Outside(SubMeshObject));
         P(subMeshes + 4, subMesh);
         U(subMesh, 1);
         P(subMesh + 4, boneIndices);
-        U(subMesh + 8, Bin.U32(plain, SubMeshObject + 8));
+        // Rigid, not "none" like the cartridge: the console's own banner, photographed on a 3DS, turned a plate that was only
+        // bound to a second bone as a sub mesh without skinning, so a plate that must stay is bound to its bone as a rigid part.
+        U(subMesh + 8, 1);
         U(subMesh + 0xC, 1);
         P(subMesh + 0x10, faces);
         U(boneIndices, 1);       // the plate is placed by bone 1
