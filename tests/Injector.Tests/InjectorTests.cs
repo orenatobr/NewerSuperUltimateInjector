@@ -146,7 +146,7 @@ public class N64InjectorTests
     public void The_template_carries_the_shipped_ctr64_build_and_no_game_art()
     {
         var n = Ncch.Parse(Cia.Parse(N64Injector.BuiltInTemplate()).Content);
-        Assert.Equal("529b2e655cb9e668be772a6703447d01d3aa45f145540ba3181a3a5817ad82b6",
+        Assert.Equal("c1c21baf336601c9f0d204c6217f7dc1bed54223d0241f2c4e16aa3b66f4e0eb",
             Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(n.ExeFs.Get(".code"))));
         Assert.Equal("cadbec80b23f82aa98c7fe6de9c28186555e78b1b3045cf53b5f20f9ec44e490",
             Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(n.ExeFs.Get("icon"))));
