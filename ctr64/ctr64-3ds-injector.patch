@@ -197,7 +197,7 @@ diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/menu.c b/ctr64/src/menu.c
  static gfxScreen_t g_backlight_screen;
  static void menu_backlight(bool on)
  {
-@@ -97,6 +99,151 @@
+@@ -97,6 +99,152 @@
      }
  }
  
@@ -287,6 +287,7 @@ diff -ruN -x .git -x build -x .DS_Store a/ctr64/src/menu.c b/ctr64/src/menu.c
 +    ui_fill(0, 0, UI_W, UI_H, UI_RGB(0, 0, 0));
 +    ui_text_fit(UI_W / 2, ui_text_y(UI_TITLE, UI_H / 2), UI_TITLE, UI_WHITE, UI_CENTER, UI_W - 20, vc_text()->closing);
 +    ui_present();
++    ui_present(); /* the screen has two buffers: the other one still holds the question, and shows it again at the next swap */
 +}
 +
 +/* "close and go back to the HOME Menu?": true for OK (A), false for Cancel (B) */

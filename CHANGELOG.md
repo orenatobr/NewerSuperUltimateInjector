@@ -13,7 +13,7 @@ project uses [semantic versioning](https://semver.org/).
   (about 13 MB, 4 to 6 seconds on a New 3DS XL, measured in `timing.log` of 18 sessions); later exits reuse that file and take
   under a second. Until now the question "Close this software?" stayed on the bottom screen during those seconds and the console
   looked frozen after A. Now A (or a tap on OK) replaces it with "Closing..." in the language of the console. The GBA has no such
-  step: it runs on Nintendo's own base. The template is a rebuild of ctr64 with this one change (the rest of the patch is as
+  step: it runs on Nintendo's own base. The screen has two buffers, so "Closing..." is drawn into both (with one, the question came back for an instant when the game was left). The template is a rebuild of ctr64 with this one change (the rest of the patch is as
   before), so it has to be tried on the console again.
 
 ## [1.11.3] - 2026-12-30
