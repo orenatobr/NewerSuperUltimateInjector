@@ -73,6 +73,15 @@ public static class Injection
     /// A stable unique ID for a ROM: the same ROM always gets the same one, so installing it again updates the title
     /// in place instead of adding a copy to the HOME Menu.
     /// </summary>
+    /// <summary>
+    /// The default file name of a CIA: <c>[CIA][GBA] Name - Subtitle (USA) (Rev 1).cia</c>, the console tag and then the name of the ROM
+    /// file (No-Intro names already carry the subtitle after a dash, the region and the revision).
+    /// </summary>
+    /// <param name="system">The console of the game.</param>
+    /// <param name="romFileStem">The ROM's file name without extension.</param>
+    public static string OutputFileName(GameSystem system, string romFileStem) =>
+        $"[CIA][{(system == GameSystem.Gba ? "GBA" : "N64")}] {N64.N64Injector.SafeName(romFileStem)}.cia";
+
     public static uint SuggestId(byte[] rom, uint first, uint last) => first + Bin.Crc32(rom) % (last - first + 1);
 
     /// <summary>

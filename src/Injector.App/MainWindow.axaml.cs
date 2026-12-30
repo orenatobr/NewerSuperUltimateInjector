@@ -168,7 +168,8 @@ public sealed partial class MainWindow : Window
         var options = new FilePickerSaveOptions
         {
             Title = "Save the CIA as", DefaultExtension = "cia", ShowOverwritePrompt = true,
-            SuggestedFileName = Path.GetFileName(OutPath.Text) is { Length: > 0 } n ? n : SafeFile(TitleBox.Text) + ".cia",
+            SuggestedFileName = Path.GetFileName(OutPath.Text) is { Length: > 0 } n ? n
+                : _romPath is { } rom ? Injection.OutputFileName(Mode, Path.GetFileNameWithoutExtension(rom)) : SafeFile(TitleBox.Text) + ".cia",
             FileTypeChoices = [new FilePickerFileType("CIA") { Patterns = ["*.cia"] }],
         };
         var folder = Path.GetDirectoryName(OutPath.Text ?? "") is { Length: > 0 } d ? d : _settings.OutputFolder;
@@ -332,7 +333,8 @@ public sealed partial class MainWindow : Window
         if (suggestOutput && !_outEdited && _romPath is not null && !string.IsNullOrWhiteSpace(TitleBox.Text))
         {
             _loading = true;
-            _autoOut = Path.Combine(_settings.OutputFolder is { } f && Directory.Exists(f) ? f : Path.GetDirectoryName(_romPath)!, SafeFile(TitleBox.Text) + ".cia");
+            _autoOut = Path.Combine(_settings.OutputFolder is { } f && Directory.Exists(f) ? f : Path.GetDirectoryName(_romPath)!,
+                Injection.OutputFileName(Mode, Path.GetFileNameWithoutExtension(_romPath)));
             OutPath.Text = _autoOut;
             _loading = false;
         }

@@ -5,6 +5,14 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.11.5] - 2026-12-30
+
+### Changed
+
+- **The default name of a CIA follows one pattern:** `[CIA][GBA] Name - Subtitle (USA) (Rev 1).cia` or `[CIA][N64] ...`: the console
+  tag, then the name of the ROM file (the No-Intro names already carry the subtitle after a dash, the region and the revision).
+  It used to be the title typed in the window. The name can still be edited, and the save dialog starts with the same name.
+
 ## [1.11.4] - 2026-12-30
 
 ### Changed

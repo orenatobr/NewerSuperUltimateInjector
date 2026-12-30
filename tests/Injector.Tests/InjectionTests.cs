@@ -215,4 +215,12 @@ public class CoverTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => Task.FromResult(f(request.RequestUri!.ToString()));
     }
+
+    [Theory]
+    [InlineData(GameSystem.N64, "Castlevania - Legacy of Darkness (USA)", "[CIA][N64] Castlevania - Legacy of Darkness (USA).cia")]
+    [InlineData(GameSystem.N64, "Banjo-Kazooie (USA) (Rev 1)", "[CIA][N64] Banjo-Kazooie (USA) (Rev 1).cia")]
+    [InlineData(GameSystem.Gba, "Lunar Legend (USA)", "[CIA][GBA] Lunar Legend (USA).cia")]
+    [InlineData(GameSystem.Gba, "Game: The Sequel (EUR)", "[CIA][GBA] Game_ The Sequel (EUR).cia")]   // a character the file system dislikes becomes an underscore
+    public void The_default_name_of_a_cia_is_the_console_tag_and_the_name_of_the_rom(GameSystem system, string romStem, string expected) =>
+        Assert.Equal(expected, Injection.OutputFileName(system, romStem));
 }
