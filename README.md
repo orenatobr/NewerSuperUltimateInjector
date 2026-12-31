@@ -112,7 +112,9 @@ There are two kinds of DS CIA.
 
 The console installs the ROM as part of the title, so no `.nds` stays on the card. A DS game runs in DS mode, which cannot decrypt
 the card, so the app scrambles the ROM with your console's own keystream and the console's encryption writes the plain ROM into the
-installed title. That needs your console's keys, once:
+installed title. The console's installer also wants a title header at the start of every part of a CIA, so one takes the place
+of the ROM's first 512 bytes; on the first start the CIA writes the ROM's own bytes back (a tool that verifies the title against
+the CIA will then report a difference in that file). That needs your console's keys, once:
 
 1. In GodMode9 open `[M:] MEMORY VIRTUAL`, select `boot9.bin`, press A and copy it to `0:/gm9/out`.
 2. Copy `gm9/out/boot9.bin` and `gm9/out/essential.exefs` (GodMode9 keeps it; `movable.sed` also does) to a folder on the computer.

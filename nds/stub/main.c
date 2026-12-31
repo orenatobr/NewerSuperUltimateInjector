@@ -73,8 +73,8 @@ static bool hasMarker(const char *path)
 	return found;
 }
 
-/* The installed file is below one of the ID1 folders of this console; its first bytes must be the ROM's. */
-static bool findRom(const char *id0, const char *path, const char *header, char *out, size_t outSize)
+/* The installed file is below one of the ID1 folders of this console; at the given offset it must hold the ROM's bytes. */
+static bool findRom(const char *id0, const char *path, long offset, const char *expected, char *out, size_t outSize)
 {
 	char base[96];
 	snprintf(base, sizeof(base), "sdmc:/Nintendo 3DS/%s", id0);
@@ -91,9 +91,9 @@ static bool findRom(const char *id0, const char *path, const char *header, char 
 		seen = true;
 		u8 bytes[0x20];
 		char hex[0x41];
-		if (fread(bytes, 1, sizeof(bytes), file) == sizeof(bytes)) {
+		if (fseek(file, offset, SEEK_SET) == 0 && fread(bytes, 1, sizeof(bytes), file) == sizeof(bytes)) {
 			for (int i = 0; i < 0x20; i++) snprintf(hex + i * 2, 3, "%02x", bytes[i]);
-			found = strcmp(hex, header) == 0;
+			found = strcmp(hex, expected) == 0;
 		}
 		fclose(file);
 		if (found) snprintf(out, outSize, "sd:%s", full + strlen("sdmc:"));
@@ -104,23 +104,45 @@ static bool findRom(const char *id0, const char *path, const char *header, char 
 	return found;
 }
 
+/*
+ * The installer takes a content only with a title header at its start, so the CIA carries one where the ROM's first bytes
+ * go. They are put back on the card the first time, and the installed file is then the ROM.
+ */
+static bool restoreHeader(const char *rom)
+{
+	u8 want[0x200], have[0x200];
+	char path[640];
+	snprintf(path, sizeof(path), "sdmc:%s", rom + strlen("sd:"));
+	FILE *source = fopen("romfs:/header.bin", "rb");
+	bool ok = source && fread(want, 1, sizeof(want), source) == sizeof(want);
+	if (source) fclose(source);
+	FILE *file = ok ? fopen(path, "r+b") : NULL;
+	ok = file && fread(have, 1, sizeof(have), file) == sizeof(have);
+	if (ok && memcmp(have, want, sizeof(want)) != 0)
+		ok = fseek(file, 0, SEEK_SET) == 0 && fwrite(want, 1, sizeof(want), file) == sizeof(want);
+	if (file) ok = fclose(file) == 0 && ok;
+	if (!ok) error = "Could not finish the installed game.";
+	return ok;
+}
+
 static bool startInstalled(FILE *vc)
 {
-	/* console folder, installed file, its first bytes, save name, old save folder */
-	static char line[5][512];
-	for (int i = 0; i < 5; i++) {
+	/* console folder, installed file, where to check it, what is there, save name, old save folder */
+	static char line[6][512];
+	for (int i = 0; i < 6; i++) {
 		if (!fgets(line[i], sizeof(line[i]), vc)) { error = "The CIA is damaged (vc.txt)."; return false; }
 		line[i][strcspn(line[i], "\r\n")] = 0;
 	}
 	char rom[640], save[640], old[1200], new[1200];
-	if (!findRom(line[0], line[1], line[2], rom, sizeof(rom))) return false;
+	if (!findRom(line[0], line[1], atol(line[2]), line[3], rom, sizeof(rom))) return false;
+	if (!restoreHeader(rom)) return false;
 
 	mkdir("sdmc:/3ds", 0777);
 	mkdir("sdmc:/3ds/nds", 0777);
 	mkdir(SAVES, 0777);
 	/* a save made while the ROM was a file of the card comes along once; the original stays */
-	snprintf(old, sizeof(old), "sdmc:%s/%s.sav", line[4] + strlen("sd:"), line[3]);
-	snprintf(new, sizeof(new), SAVES "/%s.sav", line[3]);
+	snprintf(old, sizeof(old), "sdmc:%s/%s.sav", line[5] + strlen("sd:"), line[4]);
+	snprintf(new, sizeof(new), SAVES "/%s.sav", line[4]);
 	if (!exists(new) && exists(old) && !copyFile(old, new)) { error = "Could not copy the old save."; return false; }
 
 	/* a sdcard.nds without the marker is the user's own (maybe updated since): ours hands every other forwarder to it */
@@ -132,7 +154,7 @@ static bool startInstalled(FILE *vc)
 		if (!copyFile("romfs:/sdcard.nds", NTR "/sdcard.nds")) { error = "Could not write sdcard.nds."; return false; }
 	}
 
-	snprintf(save, sizeof(save), "sd:/3ds/nds/saves/%s", line[3]);
+	snprintf(save, sizeof(save), "sd:/3ds/nds/saves/%s", line[4]);
 	if (!writeText(NTR "/save.txt", save) || !writeText(NTR "/path.txt", rom)) { error = "Could not write to the SD card."; return false; }
 	return true;
 }

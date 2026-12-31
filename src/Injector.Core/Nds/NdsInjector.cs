@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
 using System.Text;
 using Injector.Core.Formats;
 
@@ -30,7 +32,9 @@ public sealed class NdsOptions
 /// that tells nds-bootstrap which file of the SD card to start. That file is either a ROM the user keeps on the card
 /// (<see cref="Inject(NdsOptions)"/>) or one the CIA brings and installs as part of its own title (<see cref="InjectWithRom(Stream, NdsOptions, Stream, SdKeys, string, string)"/>).
 /// The DS mode cannot decrypt the card, so the second way scrambles the ROM with the console's keystream: the console's own
-/// encryption undoes it and the installed file is the plain ROM. Such a CIA only works on the console whose keys made it.
+/// encryption undoes it and the installed file is the plain ROM. The console's installer also wants a title header at the
+/// start of every content, so one takes the place of the ROM's first 0x200 bytes and the 3DS stub writes those back on the
+/// first start. Such a CIA only works on the console whose keys made it.
 /// </summary>
 public static class NdsInjector
 {
@@ -74,19 +78,55 @@ public static class NdsInjector
     /// <exception cref="InjectorException">The inputs cannot make a CIA.</exception>
     public static void InjectWithRom(Stream output, NdsOptions o, Stream rom, SdKeys keys, string saveName, string oldSaveFolder)
     {
-        if (rom.Length < 0x200) throw new InjectorException("The ROM is too small.");
         var path = ContentPath(o.UniqueId);
-        var header = new byte[0x20];
-        rom.Position = 0;
-        rom.ReadExactly(header);
-        // one line each, read by the stub (nds/stub/main.c): console folder, installed file, its first bytes, save name, old save folder
-        var lines = string.Join('\n', keys.Id0, path, Convert.ToHexStringLower(header), saveName, LaunchPath(oldSaveFolder, "saves")) + "\n";
-        var cia = Prepare(BuiltInTemplate(), o, [("vc.txt", Encoding.UTF8.GetBytes(lines)), ("sdcard.nds", SdForwarder())], EmbeddedVersion);
+        var start = ReadAt(rom, 0, RomHeaderSize);
+        // the ROM's ARM9 program, which the header never covers, tells the stub that the installed file decrypts
+        var arm9 = Bin.U32(start, 0x20);
+        if (arm9 < RomHeaderSize || arm9 + 0x20L > rom.Length) throw new InjectorException("This is not a Nintendo DS ROM.");
+        // one line each, read by the stub (nds/stub/main.c): console folder, installed file, where to check it and what to find
+        // there, save name, old save folder
+        var lines = string.Join('\n', keys.Id0, path, arm9, Convert.ToHexStringLower(ReadAt(rom, arm9, 0x20)), saveName,
+            LaunchPath(oldSaveFolder, "saves")) + "\n";
+        var cia = Prepare(BuiltInTemplate(), o,
+            [("vc.txt", Encoding.UTF8.GetBytes(lines)), ("header.bin", start), ("sdcard.nds", SdForwarder())], EmbeddedVersion);
         var length = Bin.Align(rom.Length, Ncch.Mu);
-        cia.WriteWithContent(output, o.UniqueId, RomContentIndex, length, Scrambled(rom, length, keys, path));
+        var tid = TitleIds.Make(0x00040000_00000000UL, o.UniqueId);
+        cia.WriteWithContent(output, o.UniqueId, RomContentIndex, length, Scrambled(rom, length, keys, path, tid));
     }
 
-    private static IEnumerable<ReadOnlyMemory<byte>> Scrambled(Stream rom, long length, SdKeys keys, string path)
+    private const int RomHeaderSize = 0x200;
+
+    private static byte[] ReadAt(Stream rom, long offset, int count)
+    {
+        if (offset + count > rom.Length) throw new InjectorException("The ROM is too small.");
+        var data = new byte[count];
+        rom.Position = offset;
+        rom.ReadExactly(data);
+        return data;
+    }
+
+    /// <summary>
+    /// The header of a child content, as the retail titles have it at this index: a plain NCCH whose RomFS is everything
+    /// after it. Nothing ever mounts it; it is there so that the installer accepts the content.
+    /// </summary>
+    private static void WriteContentHeader(Span<byte> content, long length, ulong titleId)
+    {
+        var h = content[..RomHeaderSize];
+        h.Clear();
+        "NCCH"u8.CopyTo(h[0x100..]);
+        BinaryPrimitives.WriteUInt32LittleEndian(h[0x104..], (uint)(length / Ncch.Mu));
+        BinaryPrimitives.WriteUInt64LittleEndian(h[0x108..], titleId + ((ulong)RomContentIndex << 48)); // partition ID
+        BinaryPrimitives.WriteUInt64LittleEndian(h[0x118..], titleId); // program ID
+        h[0x18C] = 1; // platform: 3DS
+        h[0x18D] = 0x0D; // content type: data, Download Play child
+        h[0x18F] = 0x05; // fixed key, not encrypted
+        BinaryPrimitives.WriteUInt32LittleEndian(h[0x1B0..], 1); // RomFS: one media unit in
+        BinaryPrimitives.WriteUInt32LittleEndian(h[0x1B4..], (uint)(length / Ncch.Mu - 1));
+        BinaryPrimitives.WriteUInt32LittleEndian(h[0x1B8..], 1); // hashed part of it
+        SHA256.HashData(content.Slice(RomHeaderSize, Ncch.Mu), h[0x1E0..]);
+    }
+
+    private static IEnumerable<ReadOnlyMemory<byte>> Scrambled(Stream rom, long length, SdKeys keys, string path, ulong titleId)
     {
         var buffer = new byte[1 << 20];
         rom.Position = 0;
@@ -96,6 +136,7 @@ public static class NdsInjector
             var read = rom.ReadAtLeast(buffer.AsSpan(0, size), size, throwOnEndOfStream: false);
             buffer.AsSpan(read, size - read).Clear();
             keys.Apply(path, at, buffer.AsSpan(0, size));
+            if (at == 0) WriteContentHeader(buffer.AsSpan(0, size), length, titleId);
             yield return buffer.AsMemory(0, size);
         }
     }

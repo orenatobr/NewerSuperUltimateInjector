@@ -89,7 +89,7 @@ public sealed class NdsTests
     public void The_stub_inside_the_template_is_the_one_that_was_built_and_reviewed()
     {
         var code = Ncch.Parse(Cia.Parse(NdsInjector.BuiltInTemplate()).Content).ExeFs.Get(".code");
-        Assert.Equal("E2C67183493CD191428406D66F7C951C24670B3165C3D0A23FED6AB4792F1AFE", Convert.ToHexString(Bin.Sha256(code)));
+        Assert.Equal("C4D4D3978FA3DACE0C913E7DBD37F5E4EB524AB30A7493B687183FD9E4470A90", Convert.ToHexString(Bin.Sha256(code)));
     }
 
     // made-up keys; the expected values come from pyctr 0.7 with the same ones, not from this code
@@ -131,6 +131,7 @@ public sealed class NdsTests
         var rom = Synthetic.NdsRom();
         Array.Resize(ref rom, size);
         new Random(1).NextBytes(rom.AsSpan(0x4000));
+        Bin.Put32(rom, 0x20, 0x4000); // where the ARM9 program starts
         var keys = SdKeys.FromKeys(KeyX, KeyY);
         var output = new MemoryStream();
         NdsInjector.InjectWithRom(output, new NdsOptions { UniqueId = 0xF8000, Title = "A Game", GameCode = "ACVP" },
@@ -165,16 +166,29 @@ public sealed class NdsTests
         Assert.Equal(Bin.Sha256(tmd.AsSpan(m + 0x9C4, 0x60)), tmd[(m + 0xC8)..(m + 0xE8)]);
         Assert.Equal(Bin.Sha256(tmd.AsSpan(m + 0xC4, 0x900)), tmd[(m + 0xA4)..(m + 0xC4)]);
 
-        // what the console writes to the card: the content XOR its keystream, which must be the ROM again
+        // the installer takes a content only with a title header: a plain one, for the child content of this title
+        Assert.Equal("NCCH"u8.ToArray(), installed[0x100..0x104]);
+        Assert.Equal((uint)(romSize / 0x200), Bin.U32(installed, 0x104));
+        Assert.Equal(0x000600000F800000UL, Bin.U64(installed, 0x108));
+        Assert.Equal(0x000400000F800000UL, Bin.U64(installed, 0x118));
+        Assert.Equal(0x04, installed[0x18F] & 0x04); // not encrypted
+        Assert.Equal(1u, Bin.U32(installed, 0x1B0));
+        Assert.Equal((uint)(romSize / 0x200 - 1), Bin.U32(installed, 0x1B4));
+        Assert.Equal(1u, Bin.U32(installed, 0x1B8));
+        Assert.Equal(Bin.Sha256(installed.AsSpan(0x200, 0x200)), installed[0x1E0..0x200]);
+
+        // what the console writes to the card: the content XOR its keystream, which is the ROM again but for the header,
+        // and the stub puts the ROM's own first bytes back there
         keys.Apply(Installed, 0, installed);
-        Assert.Equal(rom, installed[..size]);
+        Assert.Equal(rom[0x200..], installed[0x200..size]);
         Assert.All(installed[size..], b => Assert.Equal(0, b));
 
         Verify.Ncch(ncch);
         var files = RomFsBuilder.Read(Ncch.Parse(ncch).RomFs).ToDictionary(f => f.Path, f => f.Data);
         Assert.Equal(NdsInjector.SdForwarder(), files["sdcard.nds"]);
+        Assert.Equal(rom[..0x200], files["header.bin"]);
         Assert.Equal(
-            $"{keys.Id0}\n{Installed}\n{Convert.ToHexStringLower(rom.AsSpan(0, 0x20))}\nA Game (USA)\nsd:/roms/nds/saves\n",
+            $"{keys.Id0}\n{Installed}\n16384\n{Convert.ToHexStringLower(rom.AsSpan(0x4000, 0x20))}\nA Game (USA)\nsd:/roms/nds/saves\n",
             Encoding.UTF8.GetString(files["vc.txt"]));
     }
 
