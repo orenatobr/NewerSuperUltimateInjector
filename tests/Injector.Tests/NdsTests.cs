@@ -90,7 +90,7 @@ public sealed class NdsTests
     public void The_stub_inside_the_template_is_the_one_that_was_built_and_reviewed()
     {
         var code = Ncch.Parse(Cia.Parse(NdsInjector.BuiltInTemplate()).Content).ExeFs.Get(".code");
-        Assert.Equal("E992D622DAC7D517C6EC201621647D7532EB302C65EE2762873903BCA3EC73AA", Convert.ToHexString(Bin.Sha256(code)));
+        Assert.Equal("2220E0987EE241B050CC064BB3D4AC4F481588D8B07F257A4CAE833DAD4FEBF7", Convert.ToHexString(Bin.Sha256(code)));
     }
 
     // made-up keys; the expected values come from pyctr 0.7 with the same ones, not from this code

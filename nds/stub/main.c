@@ -26,7 +26,15 @@ static const char *error = NULL;
 
 static bool writeText(const char *path, const char *text)
 {
-	FILE *file = fopen(path, "w");
+	static char old[1024];
+	FILE *file = fopen(path, "r");
+	if (file) {
+		size_t n = fread(old, 1, sizeof(old) - 1, file);
+		fclose(file);
+		old[n] = 0;
+		if (strcmp(old, text) == 0) return true;
+	}
+	file = fopen(path, "w");
 	if (!file) return false;
 	bool ok = fputs(text, file) >= 0;
 	return fclose(file) == 0 && ok;
@@ -146,11 +154,14 @@ static bool restoreHeader(const char *rom)
 	FILE *source = fopen("romfs:/header.bin", "rb");
 	bool ok = source && fread(want, 1, sizeof(want), source) == sizeof(want);
 	if (source) fclose(source);
-	FILE *file = ok ? fopen(path, "r+b") : NULL;
+	FILE *file = ok ? fopen(path, "rb") : NULL;
 	ok = file && fread(have, 1, sizeof(have), file) == sizeof(have);
-	if (ok && memcmp(have, want, sizeof(want)) != 0)
-		ok = fseek(file, 0, SEEK_SET) == 0 && fwrite(want, 1, sizeof(want), file) == sizeof(want);
-	if (file) ok = fclose(file) == 0 && ok;
+	if (file) fclose(file);
+	if (ok && memcmp(have, want, sizeof(want)) != 0) {
+		file = fopen(path, "r+b");
+		ok = file && fwrite(want, 1, sizeof(want), file) == sizeof(want);
+		if (file) ok = fclose(file) == 0 && ok;
+	}
 	if (!ok) error = "Could not finish the installed game.";
 	return ok;
 }
@@ -167,9 +178,11 @@ static bool startInstalled(FILE *vc)
 	if (!findRom(line[0], line[1], atol(line[2]), line[3], rom, sizeof(rom))) return false;
 	if (!restoreHeader(rom)) return false;
 
-	mkdir("sdmc:/3ds", 0777);
-	mkdir("sdmc:/3ds/nds", 0777);
-	mkdir(SAVES, 0777);
+	if (!exists(SAVES)) {
+		mkdir("sdmc:/3ds", 0777);
+		mkdir("sdmc:/3ds/nds", 0777);
+		mkdir(SAVES, 0777);
+	}
 	/* a save made while the ROM was a file of the card comes along once; the original stays */
 	snprintf(old, sizeof(old), "sdmc:%s/%s.sav", line[5] + strlen("sd:"), line[4]);
 	snprintf(new, sizeof(new), SAVES "/%s.sav", line[4]);
@@ -197,8 +210,10 @@ int main(void)
 	romfsInit();
 	nsInit();
 	amInit();
-	mkdir("sdmc:/_nds", 0777);
-	mkdir(NTR, 0777);
+	if (!exists(NTR)) {
+		mkdir("sdmc:/_nds", 0777);
+		mkdir(NTR, 0777);
+	}
 
 	FILE *vc = fopen("romfs:/vc.txt", "r");
 	bool ready = vc ? startInstalled(vc) : startFromCard();
