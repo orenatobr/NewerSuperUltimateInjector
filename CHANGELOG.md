@@ -5,6 +5,19 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-31
+
+### Added
+
+- **DS games inside the CIA.** With the folder of your console's `boot9.bin` and `essential.exefs` (or `movable.sed`), the CIA holds
+  the ROM and the console installs it in the title: no `.nds` stays on the SD card. The ROM is scrambled with the console's keystream,
+  so the console's own SD encryption leaves it in the clear where nds-bootstrap (unchanged) reads it. Such a CIA works only on that
+  console. The ROM's content starts with a title header, which the console's installer (FBI) asks for, and the first start writes
+  the ROM's own first 512 bytes back over it. Saves live in `sd:/3ds/nds/saves`, and an earlier one is copied there. The CIA installs a patched NTR_Forwarder as
+  `sdcard.nds`, keeping yours as `sdcard.nds.orig` for every other forwarder, and it shows `Loading...` on the top screen for a
+  moment before the game loads. It writes to the card only what changed, which took opening the same game again from about 52 to 40-43
+  seconds on a 128 GB card. Installed with FBI and played on one New 3DS XL.
+
 ## [1.12.0] - 2026-12-30
 
 ### Added

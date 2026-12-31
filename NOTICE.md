@@ -31,9 +31,13 @@ NewerSuperUltimateInjector is free software under the GNU GPL version 2 (see [LI
   shapes), no third party material.
 - **ctr64** (`src/Injector.Core/Assets/ctr64-template.cia`): [ctr64](https://github.com/gl91306/ctr64) 0.9.6 by gl91306, GPL-2.0, with
   Mupen64Plus-Next (GPL-2.0) and GLideN64 (GPL-2.0) inside it. The source and the patch that were built are in [ctr64/](ctr64/).
-- **DS forwarder** (`src/Injector.Core/Assets/nds-template.cia`): the 3DS-side stub of
-  [YANBF](https://github.com/YANBForwarder/YANBF), of its 1.6.3 release, compiled unchanged by [nds/build.sh](nds/build.sh), with YANBF's permissions file
-  (only the launch splash is the homebrew one). nds-bootstrap and YANBF's bootstrap are not included. MIT license:
+- **DS SD forwarder** (`src/Injector.Core/Assets/nds-sdcard.nds`): [NTR_Forwarder](https://github.com/RocketRobz/NTR_Forwarder)
+  (its SD card program, from NitroHax and hbmenu code, GPL-2.0) at the commit and with the change in
+  [nds/ntr-forwarder.patch](nds/ntr-forwarder.patch), built by [nds/build.sh](nds/build.sh). It goes into the DS CIAs that hold a ROM.
+- **DS launcher** (`src/Injector.Core/Assets/nds-template.cia`): the 3DS-side stub [nds/stub/main.c](nds/stub/main.c), based on the
+  one of [YANBF](https://github.com/YANBForwarder/YANBF) 1.6.3, compiled by [nds/build.sh](nds/build.sh), with YANBF's permissions
+  file (only the launch splash is the homebrew one). nds-bootstrap and YANBF's bootstrap are not included. The SD key recipe is
+  the public one of [pyctr](https://github.com/ihaveamac/pyctr); no console key is in this repository. MIT license:
 
   > YANBF, Copyright (C) 2022-present lifehackerhansol
   >

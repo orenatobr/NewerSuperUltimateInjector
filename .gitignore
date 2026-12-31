@@ -5,3 +5,7 @@ obj/
 _ref/
 dist/
 nds/out/
+# a console's own keys, never committed
+boot9*.bin
+movable*.sed
+essential.exefs

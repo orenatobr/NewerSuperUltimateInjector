@@ -43,7 +43,7 @@
           <RadioButton Name="ModeNds" Classes="tile" Margin="0" GroupName="Mode">
             <StackPanel Spacing="2">
               <TextBlock Classes="label" Text="Nintendo DS" />
-              <TextBlock Classes="sub" TextWrapping="Wrap" Text="A shortcut that starts the ROM from the SD card with nds-bootstrap" />
+              <TextBlock Classes="sub" TextWrapping="Wrap" Text="Starts with nds-bootstrap; the ROM goes inside the CIA or stays on the SD card" />
             </StackPanel>
           </RadioButton>
         </UniformGrid>
@@ -102,7 +102,12 @@
                 <TextBlock Classes="label" Text="Folder of the ROMs on the SD card" />
                 <TextBox Name="SdFolderBox" AutomationProperties.Name="Folder of the ROMs on the SD card" />
                 <TextBlock Name="SdHint" Classes="sub" TextWrapping="Wrap" />
-                <TextBlock Classes="sub" TextWrapping="Wrap" Text="The ROM is not put in the CIA: keep it on the card under the same name. The console needs nds-bootstrap and the forwarder files of YANBF (bootstrap.cia and sdcard.nds)." />
+                <TextBlock Classes="label" Text="Folder with this console's keys (optional)" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <TextBox Name="KeysFolderBox" PlaceholderText="Empty: the ROM stays on the SD card" AutomationProperties.Name="Folder with the console's keys" />
+                  <Button Name="KeysBrowse" Grid.Column="1" Classes="ghost" AutomationProperties.Name="Choose the folder with the console's keys"><Path Classes="icon muted" Data="{StaticResource IconFolder}" /></Button>
+                </Grid>
+                <TextBlock Classes="sub" TextWrapping="Wrap" Text="With boot9.bin and essential.exefs (or movable.sed) from your console's GodMode9, the CIA holds the ROM, no copy stays on the card, and it works only on that console. Empty: the CIA only starts the ROM you keep on the card. Either way the console needs nds-bootstrap and YANBF's forwarder files." />
               </StackPanel>
               <StackPanel Name="N64Panel" Spacing="8">
                 <TextBlock Classes="sub" Text="New 3DS only." />
