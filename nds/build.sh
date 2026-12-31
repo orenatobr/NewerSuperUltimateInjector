@@ -1,8 +1,9 @@
 #!/bin/bash
-# Builds the DS forwarder inside the app from source: the 3DS-side stub of YANBF (MIT), compiled with devkitARM in Docker and
-# turned into a CIA with makerom. The stub writes the path in romfs:/path.txt to sd:/_nds/ntr-forwarder/path.txt and jumps to
-# the DS-mode bootstrap title (YANBF's bootstrap.cia, installed once on the console), which starts the ROM from the SD card.
-# Output: <out>/nds-template.cia, committed as src/Injector.Core/Assets/nds-template.cia.
+# Builds what goes inside a DS CIA, from source, with devkitARM in Docker:
+#   nds-template.cia   the 3DS-side stub (nds/stub/main.c, from YANBF, MIT), turned into a CIA with makerom. It starts a ROM of the
+#                      SD card or one installed with the title, through the DS mode bootstrap title (YANBF's bootstrap.cia).
+#   nds-sdcard.nds     NTR_Forwarder (GPL-2.0) with nds/ntr-forwarder.patch: keeps the save of an installed ROM outside the title.
+# Both are committed in src/Injector.Core/Assets.
 #   nds/build.sh [out-dir]        needs Docker and git
 set -euo pipefail
 
@@ -13,6 +14,7 @@ WORK="${WORK:-$(mktemp -d)}"
 # libctru changed NS_RebootToTitle and the unchanged source no longer compiles with it.
 # The commit of the v1.6.3 release, not the newer master: master changed how the stub jumps to the bootstrap and was never released.
 YANBF_COMMIT=54972a18a4479b54f11f490794eb8b3d4df4c8ae   # YANBForwarder/YANBF v1.6.3
+NTRF_COMMIT=722da5cf839ed19b784135d0ed88a805ceff316a   # RocketRobz/NTR_Forwarder
 MAKEROM_TAG=makerom-v0.18.4   # makerom from 3DSGuy/Project_CTR (MIT)
 MAKEROM_COMMIT=c0488dcb6c3048e6a519716f2b21e2c65859ca75
 IMAGE=devkitpro/devkitarm@sha256:695d1eb865ca4b908b1f5c4de777b9eef0f927680f0c0654b07721f1df908606   # tag 20221115, the libctru the 1.6.3 source was written against (amd64)
@@ -22,6 +24,10 @@ OUT="$(cd "$OUT" && pwd)"
 echo "==> upstream YANBF $YANBF_COMMIT"
 git clone --quiet https://github.com/YANBForwarder/YANBF.git "$WORK/yanbf"
 git -C "$WORK/yanbf" -c advice.detachedHead=false checkout --quiet "$YANBF_COMMIT"
+cp "$HERE/stub/main.c" "$WORK/yanbf/forwarder/source/main.c"
+git clone --quiet https://github.com/RocketRobz/NTR_Forwarder.git "$WORK/ntrf"
+git -C "$WORK/ntrf" -c advice.detachedHead=false checkout --quiet "$NTRF_COMMIT"
+git -C "$WORK/ntrf" apply --ignore-whitespace "$HERE/ntr-forwarder.patch"
 git clone --quiet --depth 1 --branch "$MAKEROM_TAG" https://github.com/3DSGuy/Project_CTR.git "$WORK/pctr"
 [ "$(git -C "$WORK/pctr" rev-parse HEAD)" = "$MAKEROM_COMMIT" ] || { echo "makerom $MAKEROM_TAG is not at the expected commit" >&2; exit 1; }
 
@@ -32,6 +38,8 @@ sed -i 's|deb.debian.org|archive.debian.org|g; s|security.debian.org|archive.deb
 rm -f /etc/apt/sources.list.d/buster-backports.list /etc/apt/sources.list.d/devkitpro.list
 apt-get update -qq && apt-get install -y -qq make gcc g++ libc6-dev >/dev/null
 make -C /w/yanbf/forwarder >/dev/null
+make -C /w/ntrf/SD_Card/sd >/dev/null
+cp /w/ntrf/SD_Card/sd/*.nds /out/nds-sdcard.nds
 make -C /w/pctr/makerom deps >/dev/null 2>&1 || true
 make -C /w/pctr/makerom -j"$(nproc)" >/dev/null
 MAKEROM="$(find /w/pctr/makerom -name makerom -type f -perm -u+x | head -1)"
@@ -51,4 +59,4 @@ INSIDE
 
 echo "==> build (devkitARM in Docker)"
 docker run --rm --platform linux/amd64 -v "$WORK:/w" -v "$OUT:/out" "$IMAGE" bash /w/inside.sh
-echo "built $OUT/nds-template.cia"
+echo "built $OUT/nds-template.cia and $OUT/nds-sdcard.nds"

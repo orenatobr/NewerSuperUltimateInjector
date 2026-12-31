@@ -1,0 +1,188 @@
+/*
+ * The 3DS side of a DS CIA: tells nds-bootstrap which file of the SD card to start and reboots into the DS mode bootstrap title.
+ * Based on the forwarder of YANBF v1.6.3, Copyright (C) 2022-present lifehackerhansol, MIT License (see NOTICE).
+ *
+ * romfs:/path.txt  the ROM is a file the user keeps on the card: the line is handed over as it is.
+ * romfs:/vc.txt    the ROM is inside the installed title: find it, check that the keys that made the CIA are this console's,
+ *                  and say where the save goes (romfs:/sdcard.nds is the forwarder that knows how to read that).
+ */
+#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <3ds.h>
+
+#define NTR "sdmc:/_nds/ntr-forwarder"
+#define SAVES "sdmc:/3ds/nds/saves"
+#define MARKER "sd:/_nds/ntr-forwarder/save.txt" /* only our sdcard.nds has this string */
+
+static const char *error = NULL;
+
+static bool writeText(const char *path, const char *text)
+{
+	FILE *file = fopen(path, "w");
+	if (!file) return false;
+	bool ok = fputs(text, file) >= 0;
+	return fclose(file) == 0 && ok;
+}
+
+static bool exists(const char *path)
+{
+	struct stat s;
+	return stat(path, &s) == 0;
+}
+
+/* Writes beside the target and renames, so that a power cut never leaves half a file behind. */
+static bool copyFile(const char *from, const char *to)
+{
+	static char buffer[0x8000];
+	char part[1024];
+	snprintf(part, sizeof(part), "%s.part", to);
+	FILE *in = fopen(from, "rb");
+	if (!in) return false;
+	FILE *out = fopen(part, "wb");
+	if (!out) { fclose(in); return false; }
+	size_t n;
+	bool ok = true;
+	while ((n = fread(buffer, 1, sizeof(buffer), in)) > 0)
+		if (fwrite(buffer, 1, n, out) != n) { ok = false; break; }
+	ok = ok && !ferror(in);
+	fclose(in);
+	ok = fclose(out) == 0 && ok;
+	if (ok) { remove(to); ok = rename(part, to) == 0; }
+	if (!ok) remove(part);
+	return ok;
+}
+
+static bool hasMarker(const char *path)
+{
+	FILE *file = fopen(path, "rb");
+	if (!file) return false;
+	fseek(file, 0, SEEK_END);
+	long size = ftell(file);
+	rewind(file);
+	bool found = false;
+	char *data = size > 0 ? malloc(size) : NULL;
+	if (data && fread(data, 1, size, file) == (size_t)size)
+		for (long i = 0; !found && i + (long)strlen(MARKER) <= size; i++)
+			found = memcmp(data + i, MARKER, strlen(MARKER)) == 0;
+	free(data);
+	fclose(file);
+	return found;
+}
+
+/* The installed file is below one of the ID1 folders of this console; its first bytes must be the ROM's. */
+static bool findRom(const char *id0, const char *path, const char *header, char *out, size_t outSize)
+{
+	char base[96];
+	snprintf(base, sizeof(base), "sdmc:/Nintendo 3DS/%s", id0);
+	DIR *dir = opendir(base);
+	if (!dir) { error = "This CIA was made with the keys of\nanother console (or another SD setup)."; return false; }
+	bool seen = false, found = false;
+	struct dirent *entry;
+	while (!found && (entry = readdir(dir)) != NULL) {
+		if (strlen(entry->d_name) != 32) continue;
+		char full[512];
+		snprintf(full, sizeof(full), "%s/%s%s", base, entry->d_name, path);
+		FILE *file = fopen(full, "rb");
+		if (!file) continue;
+		seen = true;
+		u8 bytes[0x20];
+		char hex[0x41];
+		if (fread(bytes, 1, sizeof(bytes), file) == sizeof(bytes)) {
+			for (int i = 0; i < 0x20; i++) snprintf(hex + i * 2, 3, "%02x", bytes[i]);
+			found = strcmp(hex, header) == 0;
+		}
+		fclose(file);
+		if (found) snprintf(out, outSize, "sd:%s", full + strlen("sdmc:"));
+	}
+	closedir(dir);
+	if (!found) error = seen ? "The installed game does not decrypt:\nmake the CIA again with this console's\nboot9.bin and movable.sed."
+	                         : "The game inside this title was not\nfound. Install the CIA again, to the SD.";
+	return found;
+}
+
+static bool startInstalled(FILE *vc)
+{
+	/* console folder, installed file, its first bytes, save name, old save folder */
+	static char line[5][512];
+	for (int i = 0; i < 5; i++) {
+		if (!fgets(line[i], sizeof(line[i]), vc)) { error = "The CIA is damaged (vc.txt)."; return false; }
+		line[i][strcspn(line[i], "\r\n")] = 0;
+	}
+	char rom[640], save[640], old[1200], new[1200];
+	if (!findRom(line[0], line[1], line[2], rom, sizeof(rom))) return false;
+
+	mkdir("sdmc:/3ds", 0777);
+	mkdir("sdmc:/3ds/nds", 0777);
+	mkdir(SAVES, 0777);
+	/* a save made while the ROM was a file of the card comes along once; the original stays */
+	snprintf(old, sizeof(old), "sdmc:%s/%s.sav", line[4] + strlen("sd:"), line[3]);
+	snprintf(new, sizeof(new), SAVES "/%s.sav", line[3]);
+	if (!exists(new) && exists(old) && !copyFile(old, new)) { error = "Could not copy the old save."; return false; }
+
+	/* a sdcard.nds without the marker is the user's own (maybe updated since): ours hands every other forwarder to it */
+	if (!hasMarker(NTR "/sdcard.nds")) {
+		if (exists(NTR "/sdcard.nds") && !copyFile(NTR "/sdcard.nds", NTR "/sdcard.nds.orig")) {
+			error = "Could not keep a copy of sdcard.nds.";
+			return false;
+		}
+		if (!copyFile("romfs:/sdcard.nds", NTR "/sdcard.nds")) { error = "Could not write sdcard.nds."; return false; }
+	}
+
+	snprintf(save, sizeof(save), "sd:/3ds/nds/saves/%s", line[3]);
+	if (!writeText(NTR "/save.txt", save) || !writeText(NTR "/path.txt", rom)) { error = "Could not write to the SD card."; return false; }
+	return true;
+}
+
+static bool startFromCard(void)
+{
+	static char line[1024];
+	FILE *file = fopen("romfs:/path.txt", "r");
+	if (!file || !fgets(line, sizeof(line), file)) { error = "The CIA is damaged (path.txt)."; if (file) fclose(file); return false; }
+	fclose(file);
+	if (!writeText(NTR "/path.txt", line)) { error = "Could not write to the SD card."; return false; }
+	return true;
+}
+
+int main(void)
+{
+	romfsInit();
+	nsInit();
+	amInit();
+	mkdir("sdmc:/_nds", 0777);
+	mkdir(NTR, 0777);
+
+	FILE *vc = fopen("romfs:/vc.txt", "r");
+	bool ready = vc ? startInstalled(vc) : startFromCard();
+	if (vc) fclose(vc);
+
+	if (ready) {
+		/* only seen if the reboot below does not happen */
+		error = "Failed to launch CIA.\n\nPlease reinstall bootstrap.cia from\nYANBF release.";
+		AM_TitleEntry bootstrap;
+		u64 tid = 0x0004800546574452;
+		if (R_SUCCEEDED(AM_GetTitleInfo(MEDIATYPE_NAND, 1, &tid, &bootstrap)))
+			NS_RebootToTitle(MEDIATYPE_NAND, tid);
+	}
+
+	gfxInitDefault();
+	for (u32 i = 0; i < 60; i++) gspWaitForVBlank();
+	consoleInit(GFX_TOP, NULL);
+	printf("%s\n\nPress START to exit.", error);
+	while (aptMainLoop()) {
+		gfxFlushBuffers();
+		gfxSwapBuffers();
+		gspWaitForVBlank();
+		hidScanInput();
+
+		if (hidKeysDown() & KEY_START) break;
+	}
+	romfsExit();
+	nsExit();
+	amExit();
+	gfxExit();
+	return 0;
+}

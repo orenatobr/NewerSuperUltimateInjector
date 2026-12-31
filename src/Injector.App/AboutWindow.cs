@@ -12,8 +12,8 @@ public sealed class AboutWindow : Window
         "NewerSuperUltimateInjector turns Game Boy Advance, Nintendo 64 and Nintendo DS games into CIAs you can install on a 3DS with custom firmware.\n\n" +
         "Game Boy Advance: the Virtual Console injection method comes from New Super Ultimate Injector by Asdolo. This app does not " +
         "contain or use any of its files: the GBA base is written by this app itself and is experimental.\n\n" +
-        "Nintendo DS: the CIA is a forwarder, the stub of YANBF by lifehackerhansol (MIT), that starts the ROM from the SD card " +
-        "with nds-bootstrap.\n\n" +
+        "Nintendo DS: the CIA starts the game with nds-bootstrap, from a stub based on YANBF by lifehackerhansol (MIT). The game " +
+        "is either a ROM on the SD card or one the CIA brings, with a patched NTR_Forwarder by RocketRobz (GPL-2.0).\n\n" +
         "Nintendo 64: every CIA carries a build of ctr64 by gl91306 (GPL-2.0, built on Mupen64Plus-Next and GLideN64), with the small " +
         "patches listed in the ctr64 folder of this project's repository, which also holds the corresponding source.\n\n" +
         "The window layout follows TeconMoon's WiiVC Injector and its macOS port.\n\n" +

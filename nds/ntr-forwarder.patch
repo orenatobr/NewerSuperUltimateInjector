@@ -1,0 +1,47 @@
+diff --git a/SD_Card/sd/arm9/source/main.cpp b/SD_Card/sd/arm9/source/main.cpp
+index 144037f..6bf8921 100644
+--- a/SD_Card/sd/arm9/source/main.cpp
++++ b/SD_Card/sd/arm9/source/main.cpp
+@@ -20,6 +20,7 @@
+ #include "inifile.h"
+ #include "fileCopy.h"
+ #include "bootsplash.h"
++#include <vector>
+ #include "perGameSettings.h"
+ 
+ #include "donorMap.h"
+@@ -494,6 +495,13 @@ int main(int argc, char **argv) {
+ 				iprintf("with the correct ROM path.\n");
+ 			}
+ 		} else {
++		// Every other forwarder of the card keeps the program it had: NewerSuperUltimateInjector renamed it when it put this one here
++		const char *original = "sd:/_nds/ntr-forwarder/sdcard.nds.orig";
++		if (std::string(argv[1]).find("/Nintendo 3DS/") == std::string::npos && access(original, F_OK) == 0) {
++			std::vector<const char*> argarray(argv, argv + argc);
++			argarray[0] = original;
++			runNdsFile(original, argc, argarray.data());
++		}
+ 		// nitroFSInit(argv[0]);
+ 		const bool isRunFromSd = (strncmp(argv[0], "sd", 2) == 0);
+ 
+@@ -627,7 +635,19 @@ int main(int argc, char **argv) {
+ 				romFolderNoSlash = romfolder;
+ 				RemoveTrailingSlashes(romFolderNoSlash);
+ 				savepath = romFolderNoSlash + "/saves/" + savename;
+-				if (saveLocation == 2) {
++				// ROM inside an installed title (made by NewerSuperUltimateInjector): the save lives outside the title,
++				// where the launcher says
++				char vcSave[PATH_MAX] = {0};
++				if (ndsPath.find("/Nintendo 3DS/") != std::string::npos) {
++					FILE *vcFile = fopen("sd:/_nds/ntr-forwarder/save.txt", "r");
++					if (vcFile) {
++						if (fgets(vcSave, sizeof(vcSave), vcFile)) vcSave[strcspn(vcSave, "\r\n")] = 0;
++						fclose(vcFile);
++					}
++				}
++				if (vcSave[0]) {
++					savepath = std::string(vcSave) + savExtension;
++				} else if (saveLocation == 2) {
+ 					std::string twlmSavesFolder = isRunFromSd ? "sd:/_nds/TWiLightMenu/saves" : "fat:/_nds/TWiLightMenu/saves";
+ 					mkdir(twlmSavesFolder.c_str(), 0777);
+ 					savepath = twlmSavesFolder + "/" + savename;

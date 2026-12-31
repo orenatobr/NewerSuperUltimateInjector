@@ -106,7 +106,28 @@ The console has to be set up for DS forwarders once, the same way [YANBF](https:
 2. `sd:/_nds/ntr-forwarder/sdcard.nds` and nds-bootstrap on the card (from the YANBF release, or from TWiLight Menu++ and
    [NTR Forwarder](https://github.com/RocketRobz/NTR_Forwarder)). A console that already starts YANBF forwarders has all of it.
 
-Then, for each game: put the ROM on the card (for example in `sd:/roms/nds/`), make the CIA with the same folder in the window,
+There are two kinds of DS CIA.
+
+### With the ROM inside the CIA
+
+The console installs the ROM as part of the title, so no `.nds` stays on the card. A DS game runs in DS mode, which cannot decrypt
+the card, so the app scrambles the ROM with your console's own keystream and the console's encryption writes the plain ROM into the
+installed title. That needs your console's keys, once:
+
+1. In GodMode9 open `[M:] MEMORY VIRTUAL`, select `boot9.bin`, press A and copy it to `0:/gm9/out`.
+2. Copy `gm9/out/boot9.bin` and `gm9/out/essential.exefs` (GodMode9 keeps it; `movable.sed` also does) to a folder on the computer.
+   These files are yours and private: do not share them.
+3. Choose that folder in the window, make the CIA and install it to the SD card with FBI. The `.cia` and the `.nds` can then go.
+
+Such a CIA only works on that console, and has to be made again if the console is formatted. Saves are ordinary files,
+`sd:/3ds/nds/saves/<ROM name>.sav`; a save in the `saves` folder next to where the ROM used to be is copied there on the first
+start. On that first start the CIA also replaces `sd:/_nds/ntr-forwarder/sdcard.nds` with a version that knows where those saves
+go, and keeps yours as `sdcard.nds.orig`, to which every other forwarder is handed. Uninstalling the title removes the game and
+leaves the save.
+
+### As a shortcut to the card
+
+With no keys folder: put the ROM on the card (for example in `sd:/roms/nds/`), make the CIA with the same folder in the window,
 and install it with FBI. The CIA holds only the path `sd:/<folder>/<file>.nds`, so renaming or moving the ROM on the card breaks
 it: make the CIA again. The icon is the game's own DS icon in the Virtual Console frame, and the publisher is read from the ROM.
 Region and revision in the CIA's name come from the ROM's header (`[CIA][NDS] Castlevania - Order of Ecclesia (EUR) (Rev 0).cia`).

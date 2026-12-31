@@ -20,6 +20,9 @@ public sealed class AppSettings
     /// <summary>Folder of the SD card where the DS ROMs are.</summary>
     public string SdFolder { get; set; } = "/roms/nds";
 
+    /// <summary>Folder with the console's <c>boot9.bin</c> and <c>movable.sed</c>; empty makes CIAs without the ROM.</summary>
+    public string KeysFolder { get; set; } = "";
+
     /// <summary>The folder of the app's own data.</summary>
     public static string Folder { get; } =
         Environment.GetEnvironmentVariable("INJECTOR_DATA") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NewerSuperUltimateInjector");

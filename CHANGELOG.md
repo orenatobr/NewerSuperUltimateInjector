@@ -5,6 +5,16 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.13.0] - 2026-12-31
+
+### Added
+
+- **DS games inside the CIA.** With the folder of your console's `boot9.bin` and `essential.exefs` (or `movable.sed`), the CIA holds
+  the ROM and the console installs it in the title: no `.nds` stays on the SD card. The ROM is scrambled with the console's keystream,
+  so the console's own SD encryption leaves it in the clear where nds-bootstrap (unchanged) reads it. Such a CIA works only on that
+  console. Saves live in `sd:/3ds/nds/saves`, and an earlier one is copied there. The CIA installs a patched NTR_Forwarder as
+  `sdcard.nds`, keeping yours as `sdcard.nds.orig` for every other forwarder. Not run on a console yet.
+
 ## [1.12.0] - 2026-12-30
 
 ### Added

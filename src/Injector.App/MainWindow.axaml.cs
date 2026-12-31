@@ -61,6 +61,9 @@ public sealed partial class MainWindow : Window
         ModeNds.IsCheckedChanged += (_, _) => { if (ModeNds.IsChecked == true) SwitchMode(GameSystem.Nds); };
         SdFolderBox.Text = _settings.SdFolder;
         SdFolderBox.TextChanged += (_, _) => { _settings.SdFolder = SdFolderBox.Text ?? ""; AfterEdit(); };
+        KeysFolderBox.Text = _settings.KeysFolder;
+        KeysFolderBox.TextChanged += (_, _) => { _settings.KeysFolder = KeysFolderBox.Text ?? ""; AfterEdit(); };
+        KeysBrowse.Click += async (_, _) => await BrowseKeysAsync();
         AboutButton.Click += async (_, _) => await new AboutWindow().ShowDialog(this);
         RomBrowse.Click += async (_, _) => await BrowseRomAsync();
         OutBrowse.Click += async (_, _) => await BrowseOutputAsync();
@@ -313,6 +316,13 @@ public sealed partial class MainWindow : Window
         if (folders.Count > 0 && folders[0].TryGetLocalPath() is { } path) await SetLabelFolderAsync(path);
     }
 
+    private async Task BrowseKeysAsync()
+    {
+        var options = new FolderPickerOpenOptions { Title = "Choose the folder with boot9.bin and essential.exefs", AllowMultiple = false };
+        var folders = await StorageProvider.OpenFolderPickerAsync(options);
+        if (folders.Count > 0 && folders[0].TryGetLocalPath() is { } path) KeysFolderBox.Text = path;
+    }
+
     private async Task DownloadPictureAsync()
     {
         if (_romPath is null) { SetStatus(PictureDot, PictureStatus, "warn", "Choose the ROM first: its name is what is looked up."); return; }
@@ -383,7 +393,13 @@ public sealed partial class MainWindow : Window
     private string SdHintText()
     {
         if (Mode != GameSystem.Nds || _romPath is null) return "";
-        try { return "The CIA starts " + NdsInjector.LaunchPath(SdFolderBox.Text ?? "", Path.GetFileName(_romPath)); }
+        try
+        {
+            var launch = NdsInjector.LaunchPath(SdFolderBox.Text ?? "", Path.GetFileName(_romPath));
+            return string.IsNullOrWhiteSpace(KeysFolderBox.Text)
+                ? "The CIA starts " + launch
+                : $"The ROM goes inside the CIA; saves in sd:/3ds/nds/saves (one next to {launch} is brought over)";
+        }
         catch (InjectorException e) { return e.Message; }
     }
 
@@ -453,7 +469,8 @@ public sealed partial class MainWindow : Window
                 var req = new NdsRequest
                 {
                     RomPath = _romPath!, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id,
-                    SdFolder = SdFolderBox.Text ?? "", Picture = _picture, Year = year, Cartridge = Cartridge.IsChecked == true,
+                    SdFolder = SdFolderBox.Text ?? "", KeysFolder = KeysFolderBox.Text?.Trim(),
+                    Picture = _picture, Year = year, Cartridge = Cartridge.IsChecked == true,
                 };
                 job = () => Injection.RunNds(req, log);
             }

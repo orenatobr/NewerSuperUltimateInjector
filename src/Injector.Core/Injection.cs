@@ -51,17 +51,25 @@ public sealed class N64Request
     public bool Cartridge { get; init; }
 }
 
-/// <summary>Everything needed to make a DS forwarder CIA.</summary>
+/// <summary>Everything needed to make a DS CIA.</summary>
 public sealed class NdsRequest
 {
-    /// <summary>Path of the ROM (.nds) on this computer; it is read, not copied into the CIA.</summary>
+    /// <summary>Path of the ROM (.nds) on this computer; it goes into the CIA only when <see cref="KeysFolder"/> is given.</summary>
     public required string RomPath { get; init; }
     /// <summary>Where the CIA is written.</summary>
     public required string OutputPath { get; init; }
     /// <summary>Game name for the HOME Menu.</summary>
     public required string Title { get; init; }
-    /// <summary>Folder of the SD card that holds the ROM under the same file name, such as <c>/roms/nds</c>.</summary>
+    /// <summary>
+    /// Folder of the SD card that holds the ROM under the same file name, such as <c>/roms/nds</c>. With <see cref="KeysFolder"/>
+    /// the ROM is not there any more, and only the saves in its <c>saves</c> folder are brought over.
+    /// </summary>
     public required string SdFolder { get; init; }
+    /// <summary>
+    /// Folder with the console's <c>boot9.bin</c> and <c>movable.sed</c> (or <c>essential.exefs</c>). When given, the CIA holds the
+    /// ROM, which the console installs inside the title, and works only on that console.
+    /// </summary>
+    public string? KeysFolder { get; init; }
     /// <summary>Unique title ID (20 bits); <c>null</c> derives one from the ROM's header.</summary>
     public uint? UniqueId { get; init; }
     /// <summary>Box art or title screen; <c>null</c> draws a placeholder.</summary>
@@ -250,13 +258,15 @@ public static class Injection
         return Write(r.OutputPath, r.RomPath, cia, id, [], log);
     }
 
-    /// <summary>Makes a DS forwarder CIA.</summary>
+    /// <summary>Makes a DS CIA: a forwarder, or with the console's keys one that holds the ROM.</summary>
     /// <exception cref="InjectorException">An input is unusable; the message says which.</exception>
     public static InjectionResult RunNds(NdsRequest r, IProgress<string>? log = null)
     {
         log?.Report("Reading the ROM's header");
         var info = ReadNds(r.RomPath);
-        var launch = NdsInjector.LaunchPath(r.SdFolder, Path.GetFileName(r.RomPath));
+        var fileName = Path.GetFileName(r.RomPath);
+        var launch = NdsInjector.LaunchPath(r.SdFolder, fileName);
+        var keys = string.IsNullOrWhiteSpace(r.KeysFolder) ? null : SdKeys.Load(r.KeysFolder);
 
         log?.Report("Drawing the icon and banner");
         using var art = MakeArt(new ArtInputs
@@ -267,13 +277,26 @@ public static class Injection
 
         var id = r.UniqueId ?? SuggestId(info.Header, NdsIdFirst, NdsIdLast);
         log?.Report("Building the CIA");
-        var cia = NdsInjector.Inject(new NdsOptions
+        var options = new NdsOptions
         {
             UniqueId = id, Title = r.Title, GameCode = info.GameCode, LaunchPath = launch, Smdh = art.Smdh, Banner = art.Banner,
-        });
-        return Write(r.OutputPath, r.RomPath, cia, id,
-            [$"The CIA starts {launch} from the SD card: keep the ROM there under that name.",
-             "The console needs nds-bootstrap with YANBF's forwarder files (bootstrap.cia installed and /_nds/ntr-forwarder/sdcard.nds)."], log);
+        };
+        const string Needs = "The console needs nds-bootstrap with YANBF's forwarder files (bootstrap.cia installed and /_nds/ntr-forwarder/sdcard.nds).";
+        if (keys is null)
+            return Write(r.OutputPath, r.RomPath, NdsInjector.Inject(options), id,
+                [$"The CIA starts {launch} from the SD card: keep the ROM there under that name.", Needs], log);
+
+        var save = Path.GetFileNameWithoutExtension(launch);
+        return Write(r.OutputPath, r.RomPath, output =>
+        {
+            using var rom = File.OpenRead(r.RomPath);
+            NdsInjector.InjectWithRom(output, options, rom, keys, save, r.SdFolder);
+        }, id,
+        [
+            $"The CIA holds the ROM and only works on the console with the folder Nintendo 3DS/{keys.Id0}.",
+            $"Saves go to sd:/3ds/nds/saves/{save}.sav; one in {r.SdFolder.TrimEnd('/')}/saves is copied there the first time.",
+            Needs + " The CIA updates sdcard.nds itself and keeps the old one as sdcard.nds.orig.",
+        ], log);
     }
 
     /// <summary>Reads a DS ROM's header and banner without loading the whole ROM.</summary>
@@ -312,23 +335,31 @@ public static class Injection
         }
     }
 
-    private static InjectionResult Write(string output, string rom, byte[] cia, uint id, List<string> notes, IProgress<string>? log)
+    private static InjectionResult Write(string output, string rom, byte[] cia, uint id, List<string> notes, IProgress<string>? log) =>
+        Write(output, rom, file => file.Write(cia), id, notes, log);
+
+    private static InjectionResult Write(string output, string rom, Action<Stream> cia, uint id, List<string> notes, IProgress<string>? log)
     {
         var full = Path.GetFullPath(output);
         if (string.Equals(full, Path.GetFullPath(rom), StringComparison.OrdinalIgnoreCase))
             throw new InjectorException("The output file would overwrite the ROM; choose another name.");
         log?.Report($"Writing {Path.GetFileName(full)}");
+        var tmp = full + ".part";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(full)!);
-            var tmp = full + ".part";
-            File.WriteAllBytes(tmp, cia);
+            using (var file = File.Create(tmp)) cia(file);
+            var length = new FileInfo(tmp).Length;
             File.Move(tmp, full, overwrite: true);
+            return new InjectionResult(full, length, id, notes);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             throw new InjectorException($"Could not write {full}: {e.Message}");
         }
-        return new InjectionResult(full, cia.Length, id, notes);
+        finally
+        {
+            if (File.Exists(tmp)) File.Delete(tmp);
+        }
     }
 }

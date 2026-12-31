@@ -89,7 +89,101 @@ public sealed class NdsTests
     public void The_stub_inside_the_template_is_the_one_that_was_built_and_reviewed()
     {
         var code = Ncch.Parse(Cia.Parse(NdsInjector.BuiltInTemplate()).Content).ExeFs.Get(".code");
-        Assert.Equal("2173BCE593BFD70F8B3AE62CED8B3FAF39B6736B31C02407E1A4F7D8344F1CA1", Convert.ToHexString(Bin.Sha256(code)));
+        Assert.Equal("E2C67183493CD191428406D66F7C951C24670B3165C3D0A23FED6AB4792F1AFE", Convert.ToHexString(Bin.Sha256(code)));
+    }
+
+    // made-up keys; the expected values come from pyctr 0.7 with the same ones, not from this code
+    private static readonly byte[] KeyX = [.. Enumerable.Range(0, 16).Select(i => (byte)i)];
+    private static readonly byte[] KeyY = [.. Enumerable.Range(16, 16).Select(i => (byte)i)];
+    private const string Installed = "/title/00040000/0f800000/content/000f8000.app";
+
+    [Fact]
+    public void The_sd_keys_give_the_same_values_as_pyctr()
+    {
+        var keys = SdKeys.FromKeys(KeyX, KeyY);
+        Assert.Equal("09C4BDCE56980781E4E4FF89099D4162", Convert.ToHexString(SdKeys.NormalKey(KeyX, KeyY)));
+        Assert.Equal(UInt128.Parse("E96D8F518E3352BA756479D16435FEA6", System.Globalization.NumberStyles.HexNumber), SdKeys.Counter(Installed));
+        Assert.Equal("732c2efc2bfa2b0793ff03daeb2d4707", keys.Id0);
+        Assert.Equal(Installed, NdsInjector.ContentPath(0xF8000));
+
+        var data = Enumerable.Range(0, 48).Select(i => (byte)i).ToArray();
+        keys.Apply(Installed, 0, data);
+        Assert.Equal("C1263DB8568045D6A7F8A5A13CB2413675E1C930734F4966B5FF81A99C7C995334A319FCCF6A76F231A1E911C8340B33", Convert.ToHexString(data));
+        data = [.. Enumerable.Range(0, 48).Select(i => (byte)i)];
+        keys.Apply(Installed, 4096, data);
+        Assert.Equal("8676E815258568B93C9AF59517212DEED9148C17661D25390A29631CAFB0EB3C61B688139188754E66A0218ECE32FB97", Convert.ToHexString(data));
+    }
+
+    [Fact]
+    public void A_keys_folder_without_a_real_boot9_is_refused()
+    {
+        using var dir = new TempDir();
+        Assert.Contains("boot9.bin", Assert.Throws<InjectorException>(() => SdKeys.Load(dir.Path)).Message);
+        File.WriteAllBytes(Path.Combine(dir.Path, "boot9.bin"), new byte[0x10000]);
+        Assert.Contains("not a dump", Assert.Throws<InjectorException>(() => SdKeys.Load(dir.Path)).Message);
+    }
+
+    [Theory]
+    [InlineData(0x8000)] // a whole number of 0x200 blocks
+    [InlineData(0x300123)] // spans several write buffers and needs padding
+    public void A_cia_with_the_rom_installs_it_in_the_clear_and_every_hash_holds(int size)
+    {
+        var rom = Synthetic.NdsRom();
+        Array.Resize(ref rom, size);
+        new Random(1).NextBytes(rom.AsSpan(0x4000));
+        var keys = SdKeys.FromKeys(KeyX, KeyY);
+        var output = new MemoryStream();
+        NdsInjector.InjectWithRom(output, new NdsOptions { UniqueId = 0xF8000, Title = "A Game", GameCode = "ACVP" },
+            new MemoryStream(rom), keys, "A Game (USA)", "/roms/nds");
+        var d = output.ToArray();
+
+        static int Up(long n) => (int)Bin.Align(n, 0x40);
+        int certs = (int)Bin.U32(d, 8), ticketSize = (int)Bin.U32(d, 12), tmdSize = (int)Bin.U32(d, 16), meta = (int)Bin.U32(d, 20);
+        var ticketAt = Up(0x2020) + Up(certs);
+        var tmdAt = ticketAt + Up(ticketSize);
+        var contentAt = tmdAt + Up(tmdSize);
+        var tmd = d[tmdAt..(tmdAt + tmdSize)];
+        var m = Cia.BodyStart(tmd);
+        Assert.Equal(2, Bin.U16Be(tmd, m + 0x9E));
+        Assert.Equal(0x000400000F800000UL, Bin.U64Be(tmd, m + 0x4C));
+
+        var ncchSize = (int)Bin.U64Be(tmd, m + 0x9C4 + 8);
+        var romSize = (int)Bin.U64Be(tmd, m + 0x9C4 + 0x30 + 8);
+        Assert.Equal(Bin.Align(size, 0x200), romSize);
+        Assert.Equal((ulong)(ncchSize + romSize), Bin.U64(d, 24));
+        Assert.Equal(contentAt + ncchSize + Up(romSize) + Up(meta), d.Length);
+        Assert.Equal(0xA0, d[0x20]); // contents 0 and 2
+        Assert.Equal(0x05, d[ticketAt + Cia.BodyStart(d.AsSpan(ticketAt)) + 0x190]);
+        Assert.Equal(0xF8000u, Bin.U32Be(tmd, m + 0x9C4 + 0x30));
+        Assert.Equal(NdsInjector.RomContentIndex, Bin.U16Be(tmd, m + 0x9C4 + 0x34));
+
+        var ncch = d[contentAt..(contentAt + ncchSize)];
+        var installed = d[(contentAt + ncchSize)..(contentAt + ncchSize + romSize)];
+        Assert.Equal(Bin.Sha256(ncch), tmd[(m + 0x9C4 + 0x10)..(m + 0x9C4 + 0x30)]);
+        Assert.Equal(Bin.Sha256(installed), tmd[(m + 0x9C4 + 0x40)..(m + 0x9C4 + 0x60)]);
+        Assert.Equal(2, Bin.U16Be(tmd, m + 0xC4 + 2));
+        Assert.Equal(Bin.Sha256(tmd.AsSpan(m + 0x9C4, 0x60)), tmd[(m + 0xC8)..(m + 0xE8)]);
+        Assert.Equal(Bin.Sha256(tmd.AsSpan(m + 0xC4, 0x900)), tmd[(m + 0xA4)..(m + 0xC4)]);
+
+        // what the console writes to the card: the content XOR its keystream, which must be the ROM again
+        keys.Apply(Installed, 0, installed);
+        Assert.Equal(rom, installed[..size]);
+        Assert.All(installed[size..], b => Assert.Equal(0, b));
+
+        Verify.Ncch(ncch);
+        var files = RomFsBuilder.Read(Ncch.Parse(ncch).RomFs).ToDictionary(f => f.Path, f => f.Data);
+        Assert.Equal(NdsInjector.SdForwarder(), files["sdcard.nds"]);
+        Assert.Equal(
+            $"{keys.Id0}\n{Installed}\n{Convert.ToHexStringLower(rom.AsSpan(0, 0x20))}\nA Game (USA)\nsd:/roms/nds/saves\n",
+            Encoding.UTF8.GetString(files["vc.txt"]));
+    }
+
+    [Fact]
+    public void The_sd_forwarder_reads_the_save_path_and_hands_other_games_to_the_original()
+    {
+        var binary = NdsInjector.SdForwarder().AsSpan();
+        Assert.True(binary.IndexOf("sd:/_nds/ntr-forwarder/save.txt"u8) >= 0);
+        Assert.True(binary.IndexOf("sd:/_nds/ntr-forwarder/sdcard.nds.orig"u8) >= 0);
     }
 
     [Theory]
