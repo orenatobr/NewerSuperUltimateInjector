@@ -14,7 +14,8 @@ project uses [semantic versioning](https://semver.org/).
   so the console's own SD encryption leaves it in the clear where nds-bootstrap (unchanged) reads it. Such a CIA works only on that
   console. The ROM's content starts with a title header, which the console's installer (FBI) asks for, and the first start writes
   the ROM's own first 512 bytes back over it. Saves live in `sd:/3ds/nds/saves`, and an earlier one is copied there. The CIA installs a patched NTR_Forwarder as
-  `sdcard.nds`, keeping yours as `sdcard.nds.orig` for every other forwarder. Not run on a console yet.
+  `sdcard.nds`, keeping yours as `sdcard.nds.orig` for every other forwarder, and it shows `Loading...` on the top screen while
+  the game loads. Installed with FBI and played on one New 3DS XL.
 
 ## [1.12.0] - 2026-12-30
 

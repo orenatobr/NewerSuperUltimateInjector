@@ -40,6 +40,8 @@ apt-get update -qq && apt-get install -y -qq make gcc g++ libc6-dev >/dev/null
 make -C /w/yanbf/forwarder >/dev/null
 make -C /w/ntrf/SD_Card/sd >/dev/null
 cp /w/ntrf/SD_Card/sd/*.nds /out/nds-sdcard.nds
+# The tag the stub compares (nds/stub/main.c), after the program's data: it tells our sdcard.nds, and which build, from the user's.
+printf 'NSUI-SDCARD:%s' "$(sha256sum /out/nds-sdcard.nds | cut -c1-16)" >> /out/nds-sdcard.nds
 make -C /w/pctr/makerom deps >/dev/null 2>&1 || true
 make -C /w/pctr/makerom -j"$(nproc)" >/dev/null
 MAKEROM="$(find /w/pctr/makerom -name makerom -type f -perm -u+x | head -1)"

@@ -124,7 +124,8 @@ the CIA will then report a difference in that file). That needs your console's k
 Such a CIA only works on that console, and has to be made again if the console is formatted. Saves are ordinary files,
 `sd:/3ds/nds/saves/<ROM name>.sav`; a save in the `saves` folder next to where the ROM used to be is copied there on the first
 start. On that first start the CIA also replaces `sd:/_nds/ntr-forwarder/sdcard.nds` with a version that knows where those saves
-go, and keeps yours as `sdcard.nds.orig`, to which every other forwarder is handed. Uninstalling the title removes the game and
+go, and keeps yours as `sdcard.nds.orig`, to which every other forwarder is handed. While such a game loads, the top screen
+says `Loading...`; the black screens around it are the restart into DS mode and nds-bootstrap. Uninstalling the title removes the game and
 leaves the save.
 
 ### As a shortcut to the card

@@ -16,7 +16,11 @@
 
 #define NTR "sdmc:/_nds/ntr-forwarder"
 #define SAVES "sdmc:/3ds/nds/saves"
-#define MARKER "sd:/_nds/ntr-forwarder/save.txt" /* only our sdcard.nds has this string */
+/* nds/build.sh ends our sdcard.nds with this and a hash of it; a DS loader reads only what the header lists, so it never sees it */
+#define TAG "NSUI-SDCARD:"
+#define TAG_SIZE 28
+/* the build before the tag has only this path in it; taken for the user's, it would overwrite the copy of theirs */
+#define UNTAGGED "sd:/_nds/ntr-forwarder/save.txt"
 
 static const char *error = NULL;
 
@@ -56,21 +60,47 @@ static bool copyFile(const char *from, const char *to)
 	return ok;
 }
 
-static bool hasMarker(const char *path)
+/* The last bytes of a sdcard.nds: true when they are our tag. */
+static bool readTag(const char *path, char tag[TAG_SIZE])
 {
 	FILE *file = fopen(path, "rb");
 	if (!file) return false;
-	fseek(file, 0, SEEK_END);
-	long size = ftell(file);
-	rewind(file);
-	bool found = false;
-	char *data = size > 0 ? malloc(size) : NULL;
-	if (data && fread(data, 1, size, file) == (size_t)size)
-		for (long i = 0; !found && i + (long)strlen(MARKER) <= size; i++)
-			found = memcmp(data + i, MARKER, strlen(MARKER)) == 0;
-	free(data);
+	bool ok = fseek(file, -TAG_SIZE, SEEK_END) == 0 && fread(tag, 1, TAG_SIZE, file) == TAG_SIZE &&
+	          memcmp(tag, TAG, strlen(TAG)) == 0;
 	fclose(file);
-	return found;
+	return ok;
+}
+
+static bool isUntaggedBuild(const char *path)
+{
+	static char data[0x200000];
+	FILE *file = fopen(path, "rb");
+	if (!file) return false;
+	size_t size = fread(data, 1, sizeof(data), file), length = strlen(UNTAGGED);
+	fclose(file);
+	for (size_t i = 0; i + length <= size; i++)
+		if (data[i] == UNTAGGED[0] && memcmp(data + i, UNTAGGED, length) == 0) return true;
+	return false;
+}
+
+/*
+ * Puts our sdcard.nds on the card when it is not there yet. Only the tags are read, so this costs nothing on the next starts.
+ * A sdcard.nds without a tag is the user's own (maybe updated since): ours hands every other forwarder to it.
+ */
+static bool installForwarder(void)
+{
+	char mine[TAG_SIZE], card[TAG_SIZE];
+	if (!readTag("romfs:/sdcard.nds", mine)) { error = "The CIA is damaged (sdcard.nds)."; return false; }
+	bool ours = readTag(NTR "/sdcard.nds", card);
+	if (ours && memcmp(card, mine, TAG_SIZE) == 0) return true;
+	/* read once: from the next start on the file on the card has a tag */
+	if (!ours) ours = isUntaggedBuild(NTR "/sdcard.nds");
+	if (!ours && exists(NTR "/sdcard.nds") && !copyFile(NTR "/sdcard.nds", NTR "/sdcard.nds.orig")) {
+		error = "Could not keep a copy of sdcard.nds.";
+		return false;
+	}
+	if (!copyFile("romfs:/sdcard.nds", NTR "/sdcard.nds")) { error = "Could not write sdcard.nds."; return false; }
+	return true;
 }
 
 /* The installed file is below one of the ID1 folders of this console; at the given offset it must hold the ROM's bytes. */
@@ -145,14 +175,7 @@ static bool startInstalled(FILE *vc)
 	snprintf(new, sizeof(new), SAVES "/%s.sav", line[4]);
 	if (!exists(new) && exists(old) && !copyFile(old, new)) { error = "Could not copy the old save."; return false; }
 
-	/* a sdcard.nds without the marker is the user's own (maybe updated since): ours hands every other forwarder to it */
-	if (!hasMarker(NTR "/sdcard.nds")) {
-		if (exists(NTR "/sdcard.nds") && !copyFile(NTR "/sdcard.nds", NTR "/sdcard.nds.orig")) {
-			error = "Could not keep a copy of sdcard.nds.";
-			return false;
-		}
-		if (!copyFile("romfs:/sdcard.nds", NTR "/sdcard.nds")) { error = "Could not write sdcard.nds."; return false; }
-	}
+	if (!installForwarder()) return false;
 
 	snprintf(save, sizeof(save), "sd:/3ds/nds/saves/%s", line[4]);
 	if (!writeText(NTR "/save.txt", save) || !writeText(NTR "/path.txt", rom)) { error = "Could not write to the SD card."; return false; }

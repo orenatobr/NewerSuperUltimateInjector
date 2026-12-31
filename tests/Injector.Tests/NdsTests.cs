@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using Injector.Core;
 using Injector.Core.Art;
@@ -89,7 +90,7 @@ public sealed class NdsTests
     public void The_stub_inside_the_template_is_the_one_that_was_built_and_reviewed()
     {
         var code = Ncch.Parse(Cia.Parse(NdsInjector.BuiltInTemplate()).Content).ExeFs.Get(".code");
-        Assert.Equal("C4D4D3978FA3DACE0C913E7DBD37F5E4EB524AB30A7493B687183FD9E4470A90", Convert.ToHexString(Bin.Sha256(code)));
+        Assert.Equal("E992D622DAC7D517C6EC201621647D7532EB302C65EE2762873903BCA3EC73AA", Convert.ToHexString(Bin.Sha256(code)));
     }
 
     // made-up keys; the expected values come from pyctr 0.7 with the same ones, not from this code
@@ -198,6 +199,9 @@ public sealed class NdsTests
         var binary = NdsInjector.SdForwarder().AsSpan();
         Assert.True(binary.IndexOf("sd:/_nds/ntr-forwarder/save.txt"u8) >= 0);
         Assert.True(binary.IndexOf("sd:/_nds/ntr-forwarder/sdcard.nds.orig"u8) >= 0);
+        // the stub tells this file, and which build of it, from the user's by its last bytes (nds/build.sh)
+        var tag = "NSUI-SDCARD:" + Convert.ToHexStringLower(SHA256.HashData(binary[..^28]))[..16];
+        Assert.Equal(tag, Encoding.ASCII.GetString(binary[^28..]));
     }
 
     [Theory]

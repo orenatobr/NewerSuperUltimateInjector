@@ -1,5 +1,5 @@
 diff --git a/SD_Card/sd/arm9/source/main.cpp b/SD_Card/sd/arm9/source/main.cpp
-index 144037f..6bf8921 100644
+index 144037f..05092bf 100644
 --- a/SD_Card/sd/arm9/source/main.cpp
 +++ b/SD_Card/sd/arm9/source/main.cpp
 @@ -20,6 +20,7 @@
@@ -10,7 +10,7 @@ index 144037f..6bf8921 100644
  #include "perGameSettings.h"
  
  #include "donorMap.h"
-@@ -494,6 +495,13 @@ int main(int argc, char **argv) {
+@@ -494,6 +495,21 @@ int main(int argc, char **argv) {
  				iprintf("with the correct ROM path.\n");
  			}
  		} else {
@@ -21,10 +21,18 @@ index 144037f..6bf8921 100644
 +			argarray[0] = original;
 +			runNdsFile(original, argc, argarray.data());
 +		}
++		// The screens stay black while this program and nds-bootstrap load an installed game: say that something is happening
++		if (std::string(argv[1]).find("/Nintendo 3DS/") != std::string::npos) {
++			static PrintConsole top;
++			videoSetMode(MODE_0_2D);
++			vramSetBankA(VRAM_A_MAIN_BG);
++			consoleInit(&top, 0, BgType_Text4bpp, BgSize_T_256x256, 22, 3, true, true);
++			iprintf("\x1b[11;11HLoading...");
++		}
  		// nitroFSInit(argv[0]);
  		const bool isRunFromSd = (strncmp(argv[0], "sd", 2) == 0);
  
-@@ -627,7 +635,19 @@ int main(int argc, char **argv) {
+@@ -627,7 +643,19 @@ int main(int argc, char **argv) {
  				romFolderNoSlash = romfolder;
  				RemoveTrailingSlashes(romFolderNoSlash);
  				savepath = romFolderNoSlash + "/saves/" + savename;
