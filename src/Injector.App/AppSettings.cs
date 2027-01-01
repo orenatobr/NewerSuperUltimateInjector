@@ -14,7 +14,7 @@ public sealed class AppSettings
     /// <summary>Folder of the user's cartridge label pictures.</summary>
     public string? LabelFolder { get; set; }
 
-    /// <summary>Last mode: <c>gba</c>, <c>n64</c> or <c>nds</c>.</summary>
+    /// <summary>Last mode: <c>gba</c>, <c>n64</c>, <c>nds</c> or <c>gbc</c>.</summary>
     public string Mode { get; set; } = "gba";
 
     /// <summary>Folder of the SD card where the DS ROMs are.</summary>
@@ -22,6 +22,9 @@ public sealed class AppSettings
 
     /// <summary>Folder with the console's <c>boot9.bin</c> and <c>movable.sed</c>; empty makes CIAs without the ROM.</summary>
     public string KeysFolder { get; set; } = "";
+
+    /// <summary>The Game Boy Color Virtual Console CIA the emulator comes from.</summary>
+    public string GbcBase { get; set; } = "";
 
     /// <summary>The folder of the app's own data.</summary>
     public static string Folder { get; } =

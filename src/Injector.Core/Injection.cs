@@ -1,6 +1,7 @@
 using Injector.Core.Art;
 using Injector.Core.Formats;
 using Injector.Core.Gba;
+using Injector.Core.Gbc;
 using Injector.Core.N64;
 using Injector.Core.Nds;
 using SkiaSharp;
@@ -26,6 +27,27 @@ public sealed class GbaRequest
     public string? Year { get; init; }
     /// <summary>Publisher line of the SMDH.</summary>
     public string Publisher { get; init; } = "Game Boy Advance";
+    /// <summary>The banner is the app's own 3D cartridge with the picture on its label and a name plate under it, instead of the flat Virtual Console style card.</summary>
+    public bool Cartridge { get; init; }
+}
+
+/// <summary>Everything needed to make a Game Boy Color Virtual Console CIA.</summary>
+public sealed class GbcRequest
+{
+    /// <summary>Path of the <c>.gbc</c> or <c>.gb</c> ROM.</summary>
+    public required string RomPath { get; init; }
+    /// <summary>Where the CIA is written.</summary>
+    public required string OutputPath { get; init; }
+    /// <summary>Game name for the HOME Menu.</summary>
+    public required string Title { get; init; }
+    /// <summary>A Game Boy Color Virtual Console CIA, decrypted: the emulator comes from it.</summary>
+    public required string BaseCiaPath { get; init; }
+    /// <summary>Unique title ID (20 bits); <c>null</c> derives one from the ROM.</summary>
+    public uint? UniqueId { get; init; }
+    /// <summary>Box art or title screen; <c>null</c> draws a placeholder.</summary>
+    public byte[]? Picture { get; init; }
+    /// <summary>Release year for the banner plate.</summary>
+    public string? Year { get; init; }
     /// <summary>The banner is the app's own 3D cartridge with the picture on its label and a name plate under it, instead of the flat Virtual Console style card.</summary>
     public bool Cartridge { get; init; }
 }
@@ -102,6 +124,9 @@ public static class Injection
     /// <summary>First and last unique ID the app hands out for DS forwarders (YANBF's own forwarders live at 0xFF400-0xFF7FF).</summary>
     public const uint NdsIdFirst = 0xF8000, NdsIdLast = 0xFBFFF;
 
+    /// <summary>First and last unique ID the app hands out for Game Boy Color titles.</summary>
+    public const uint GbcIdFirst = 0x80000, GbcIdLast = 0x8FFFF;
+
     /// <summary>
     /// The default file name of a CIA: <c>[CIA][GBA] Name - Subtitle (USA) (Rev 1).cia</c>. The name is the ROM's file name without its
     /// tags (the region, languages and revision of No-Intro names); the region (USA, EUR, JPN...) and the revision are the ones the ROM's
@@ -118,6 +143,8 @@ public static class Injection
         {
             GameSystem.Gba => ((char)header[0xAF], header[0xBC], "GBA"),
             GameSystem.N64 => ((char)header[0x3E], header[0x3F], "N64"),
+            // newer Color games end their code with the region's letter; the others only say Japan or not
+            GameSystem.Gbc => (GbcRomInfo.Read(rom).GameCode?[3] ?? (header[0x14A] == 0 ? 'J' : 'W'), header[0x14C], "GBC"),
             _ => ((char)header[0x0F], header[0x1E], "NDS"),
         };
         var region = destination switch
@@ -126,6 +153,7 @@ public static class Injection
             'J' => "JPN",
             'K' => "KOR",
             'C' => "CHN",
+            'W' when system == GameSystem.Gbc => "WLD",
             'P' or 'D' or 'F' or 'I' or 'S' or 'X' or 'Y' or 'Z' or 'H' or 'L' or 'W' or 'U' => "EUR",
             _ => "WLD",
         };
@@ -186,6 +214,7 @@ public static class Injection
         {
             GameSystem.Gba => ("GBA", "Game Boy Advance", CartridgeKind.Gba),
             GameSystem.N64 => ("N64", $"Nintendo 64 (ctr64 {Ctr64Version})", CartridgeKind.N64),
+            GameSystem.Gbc => ("GBC", "Game Boy Color", CartridgeKind.Gbc),
             _ => ("NDS", "Nintendo DS", CartridgeKind.Ds),
         };
         using var shot = Picture(a.Picture, tag);
@@ -230,6 +259,30 @@ public static class Injection
         log?.Report("Building the CIA");
         var cia = GbaInjector.Inject(baseCia, rom, new GbaOptions { UniqueId = id, Save = r.Save, Smdh = art.Smdh, Banner = art.Banner });
         return Write(r.OutputPath, r.RomPath, cia, id, notes, log);
+    }
+
+    /// <summary>Makes a Game Boy Color Virtual Console CIA.</summary>
+    /// <exception cref="InjectorException">An input is unusable; the message says which.</exception>
+    public static InjectionResult RunGbc(GbcRequest r, IProgress<string>? log = null)
+    {
+        log?.Report("Reading the ROM");
+        var rom = ReadFile(r.RomPath);
+        GbcRomInfo.Read(rom);
+        log?.Report("Reading the base CIA");
+        var baseCia = ReadFile(r.BaseCiaPath);
+        if (string.Equals(Path.GetFullPath(r.OutputPath), Path.GetFullPath(r.BaseCiaPath), StringComparison.OrdinalIgnoreCase))
+            throw new InjectorException("The output file would overwrite the base CIA; choose another name.");
+
+        log?.Report("Drawing the icon and banner");
+        using var art = MakeArt(new ArtInputs
+        {
+            System = GameSystem.Gbc, Title = r.Title, Picture = r.Picture, Year = r.Year, Cartridge = r.Cartridge,
+        });
+
+        var id = r.UniqueId ?? SuggestId(rom, GbcIdFirst, GbcIdLast);
+        log?.Report("Building the CIA");
+        var cia = GbcInjector.Inject(baseCia, rom, new GbcOptions { UniqueId = id, Smdh = art.Smdh, Banner = art.Banner });
+        return Write(r.OutputPath, r.RomPath, cia, id, ["The CIA holds Nintendo's emulator from your base CIA: keep it for your own console."], log);
     }
 
     /// <summary>Makes an N64 CIA.</summary>

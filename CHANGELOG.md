@@ -5,6 +5,21 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.14.0] - 2027-01-01
+
+### Added
+
+- **Game Boy Color mode**, as New Super Ultimate Injector does it: the ROM goes into `rom/rom.bin` of a Game Boy Color Virtual
+  Console title, with its own icon, banner and title ID. The emulator is Nintendo's and is not in the app: it comes from a
+  decrypted Virtual Console CIA you give. Save data size and everything else of that CIA are kept. Checked by unit tests and the
+  self tests.
+- A 3D Game Boy Color cartridge banner, in matte grey plastic.
+
+### Fixed
+
+- **Download** follows a game's second name in libretro-thumbnails (a link file), instead of finding nothing.
+- A RomFS whose tables loop is refused instead of hanging the app.
+
 ## [1.13.0] - 2026-12-31
 
 ### Added
