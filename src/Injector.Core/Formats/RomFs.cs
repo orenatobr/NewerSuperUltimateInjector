@@ -188,15 +188,21 @@ public static class RomFsBuilder
         int dirMeta = (int)Bin.U32(l3, 12), fileMeta = (int)Bin.U32(l3, 28), data = (int)Bin.U32(l3, 36);
         var result = new List<(string, byte[])>();
 
-        // The offsets come from the file: one that was already used is a loop, and no real image nests this deep or lists more
-        // bytes than it holds.
+        // The offsets and names come from the file: an offset already used is a loop, a name is one path component of at most 255
+        // characters, and no real image nests 64 deep or has more entries, names and data than it holds bytes.
         var dirs = new HashSet<uint> { 0 };
         var files = new HashSet<uint>();
         long total = 0;
         var pending = new Stack<(uint Off, string Path, int Depth)>();
         pending.Push((0, "", 0));
-        string Name(int at, int lengthAt) => Encoding.Unicode.GetString(l3.AsSpan(at, (int)Bin.U32(l3, lengthAt)));
-        static InjectorException Broken() => new("The RomFS tables are broken (they loop or overlap).");
+        static InjectorException Broken() => new("The RomFS tables are broken (a bad name, a loop or an overlap).");
+        string Name(int entry, int header)
+        {
+            var length = (int)Bin.U32(l3, entry + header - 4);
+            if (length is < 2 or > 510 || (total += header + length) > l3.Length) throw Broken();
+            var name = Encoding.Unicode.GetString(l3.AsSpan(entry + header, length));
+            return name.AsSpan().IndexOfAny('/', '\0') < 0 ? name : throw Broken();
+        }
         while (pending.TryPop(out var dir))
         {
             var d = dirMeta + (int)dir.Off;
@@ -206,14 +212,14 @@ public static class RomFsBuilder
                 var size = (int)Bin.U64(l3, o + 16);
                 var at = data + (int)Bin.U64(l3, o + 8);
                 if (!files.Add(off) || (total += size) > l3.Length) throw Broken();
-                var name = Name(o + 32, o + 28);
+                var name = Name(o, 32);
                 result.Add((dir.Path.Length == 0 ? name : dir.Path + "/" + name, l3[at..(at + size)]));
             }
             var children = new List<(uint, string, int)>();
             for (var c = Bin.U32(l3, d + 8); c != None; c = Bin.U32(l3, dirMeta + (int)c + 4))
             {
                 if (!dirs.Add(c) || dir.Depth >= 64) throw Broken();
-                var name = Name(dirMeta + (int)c + 24, dirMeta + (int)c + 20);
+                var name = Name(dirMeta + (int)c, 24);
                 children.Add((c, dir.Path.Length == 0 ? name : dir.Path + "/" + name, dir.Depth + 1));
             }
             for (var k = children.Count - 1; k >= 0; k--) pending.Push(children[k]); // first child first, as the tables list them

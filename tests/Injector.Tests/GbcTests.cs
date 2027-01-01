@@ -66,6 +66,17 @@ public class GbcTests
     }
 
     [Theory]
+    [InlineData(28, 0x1000u)]      // a name longer than any file name
+    [InlineData(32, 0x002F002Fu)]  // a name made of path separators
+    public void A_base_with_a_bad_romfs_name_is_refused(int field, uint value)
+    {
+        var image = RomFsBuilder.Build([("ab", new byte[16]), ("cd", new byte[0x4000])]);
+        var level3 = Bin.Align(0x60 + (int)Bin.U32(image, 8), 0x1000);
+        Bin.Put32(image, level3 + (int)Bin.U32(image, level3 + 28) + field, value);
+        Assert.Throws<InjectorException>(() => RomFsBuilder.Read(image));
+    }
+
+    [Theory]
     [InlineData("BAAE", 0, "USA")]
     [InlineData("BAAP", 0, "EUR")]
     [InlineData("BAAJ", 1, "JPN")]
