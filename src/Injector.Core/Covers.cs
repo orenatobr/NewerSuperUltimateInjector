@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using Injector.Core.Art;
+using SkiaSharp;
 
 namespace Injector.Core;
 
@@ -52,7 +54,7 @@ public static partial class Covers
     /// <param name="http">The client.</param>
     /// <param name="system">The console of the ROM.</param>
     /// <param name="romFileStem">The ROM's file name without extension.</param>
-    /// <param name="cover">Prefer the box art (for a cartridge label).</param>
+    /// <param name="cover">Prefer the box art (for a cartridge label), fitted to the label by <see cref="LabelArt"/>.</param>
     /// <param name="ct">Cancellation.</param>
     public static async Task<byte[]?> TryDownloadAsync(HttpClient http, GameSystem system, string romFileStem, bool cover = false, CancellationToken ct = default)
     {
@@ -65,11 +67,52 @@ public static partial class Covers
                 if (data is { Length: <= 256 } && Encoding.UTF8.GetString(data) is var alias && alias.EndsWith(".png", StringComparison.Ordinal)
                     && alias.IndexOfAny(['/', '\\']) < 0)
                     data = await GetAsync(http, url[..(url.LastIndexOf('/') + 1)] + Uri.EscapeDataString(alias), ct);
-                if (data is { Length: > 8 } && data[0] == 0x89 && data[1] == 'P') return data;
+                if (data is { Length: > 8 } && data[0] == 0x89 && data[1] == 'P')
+                    // a Japanese box has no name down its side
+                    return cover && url.Contains("/Named_Boxarts/") && !romFileStem.Contains("(Japan") ? LabelArt(data, system) : data;
             }
             catch (HttpRequestException) { }
         }
         return null;
+    }
+
+    /// <summary>
+    /// A Game Boy, Game Boy Color or GBA box has the console's name down its left side (and a GBA one its seals along the bottom),
+    /// which a cartridge label does not. The art between them is kept whole, at the shape of the label, with a blurred copy of
+    /// itself on the sides. Anything else (another console, a box that is not square, not a picture) is returned as it is.
+    /// </summary>
+    /// <param name="boxArt">The box art.</param>
+    /// <param name="system">The console of the box.</param>
+    public static byte[] LabelArt(byte[] boxArt, GameSystem system)
+    {
+        var (spine, keep, kind) = system switch
+        {
+            GameSystem.Gb => (0.21f, 1f, CartridgeKind.Gb),
+            GameSystem.Gbc => (0.21f, 1f, CartridgeKind.Gbc),
+            GameSystem.Gba => (0.242f, 0.865f, CartridgeKind.Gba),
+            _ => (0f, 0f, default(CartridgeKind)),
+        };
+        if (spine == 0) return boxArt;
+        using var bytes = SKData.CreateCopy(boxArt);
+        using var codec = SKCodec.Create(bytes); // null for what is not a picture, where SKBitmap.Decode would throw
+        using var box = codec is null ? null : SKBitmap.Decode(codec);
+        if (box is null || Math.Abs((float)box.Width / box.Height - 1) > 0.1f) return boxArt;
+
+        var left = (int)(box.Width * spine);
+        using var art = new SKBitmap(box.Width - left, (int)(box.Height * keep));
+        using (var c = new SKCanvas(art)) c.DrawBitmap(box, -left, 0);
+        var (width, height) = (art.Height * CartridgeBanner.LabelWidthOf(kind) / CartridgeBanner.LabelHeightOf(kind), art.Height);
+        using var label = new SKBitmap(width, height);
+        using (var c = new SKCanvas(label))
+        {
+            using var blur = new SKPaint { ImageFilter = SKImageFilter.CreateBlur(height / 25f, height / 25f, SKShaderTileMode.Clamp) };
+            var tall = art.Height * (float)width / art.Width;
+            using var image = SKImage.FromBitmap(art);
+            c.DrawImage(image, new SKRect(0, (height - tall) / 2, width, (height + tall) / 2), new SKSamplingOptions(SKFilterMode.Linear), blur);
+            c.DrawBitmap(art, (width - art.Width) / 2f, 0);
+        }
+        using var data = label.Encode(SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
     }
 
     private static async Task<byte[]?> GetAsync(HttpClient http, string url, CancellationToken ct)

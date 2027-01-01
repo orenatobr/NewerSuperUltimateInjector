@@ -61,7 +61,7 @@ blocked by Gatekeeper; the command above avoids that. You can also take the file
 | Year | all | Written on the banner plate ("Released: 1998"). Filled in for the games the author already had. |
 | Picture | all | A title screen or box art in PNG or JPEG; without one a placeholder is drawn. **Download** looks the ROM's file name up in [libretro-thumbnails](https://github.com/libretro-thumbnails) on GitHub, only when you press it. |
 | Cartridge labels folder | all | A folder of your own pictures (for example a pack of cartridge labels) named like the ROMs. When the ROM is chosen, the picture with the same name is taken for you; a picture you chose by hand is never replaced. Names are compared ignoring case, region tags and punctuation. Subfolders up to three levels deep are searched. |
-| 3D cartridge banner | all | **On by default.** The banner is a cartridge (a GBA, a Game Boy, a Game Boy Color or an N64 one, or a DS game card) with the picture on its label and, under it, a plate with the console, the name and the year. It rests facing you for five seconds, then turns once around (showing the back of the cartridge), and repeats; the plate stays where it is. The preview plays exactly that. **Download** then looks for the box art first and crops it to the shape of the label. The icon keeps the Virtual Console frame. Untick it for a flat banner in the Virtual Console style (purple frame for GBA, green for N64). See below. |
+| 3D cartridge banner | all | **On by default.** The banner is a cartridge (a GBA, a Game Boy, a Game Boy Color or an N64 one, or a DS game card) with the picture on its label and, under it, a plate with the console, the name and the year. It rests facing you for five seconds, then turns once around (showing the back of the cartridge), and repeats; the plate stays where it is. The preview plays exactly that. **Download** then looks for the box art first and fits it to the shape of the label: a Game Boy, Game Boy Color or GBA box loses the console's name down its side and is kept whole, with blurred sides; other boxes are cropped. The icon keeps the Virtual Console frame. Untick it for a flat banner in the Virtual Console style (purple frame for GBA, green for N64). See below. |
 
 Two things to know about the N64 settings on the console. The settings of a `games/<ROM>.txt` file that already exists on the SD
 card win over the ones inside the CIA, so a new default (for example the frame skip of Pokémon Stadium 2) does not show on a
@@ -82,8 +82,8 @@ restored at the start is kept, so the next start is not slow.
 
 The label of a real cartridge is publisher art that is not in any public collection the app can fetch (libretro-thumbnails has
 box art, title screens and in-game shots, but no cartridge labels), so the picture is whatever you give it: a file you choose, a
-file in your labels folder, or the box art that Download finds, cropped to the shape of the label (2:1 on a GBA cartridge, nearly square and
-taller than wide on an N64 one).
+file in your labels folder, or the box art that Download finds, fitted to the shape of the label (2:1 on a GBA cartridge, nearly square and
+taller than wide on an N64 one). A picture you give is never changed, only cropped.
 
 The cartridge is drawn by the app. The model of a cartridge in the HOME Menu belongs to Nintendo and is not used: the geometry,
 the texture and the turning animation are written by this app into the plain banner model of bannertool (MIT), so nothing of

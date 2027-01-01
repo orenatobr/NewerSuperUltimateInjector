@@ -374,7 +374,7 @@ public sealed partial class MainWindow : Window
             var cover = Cartridge.IsChecked == true;
             var data = await Covers.TryDownloadAsync(Http, Mode, Path.GetFileNameWithoutExtension(_romPath), cover);
             if (data is null) SetStatus(PictureDot, PictureStatus, "warn", "Nothing found under that name. Choose a picture yourself.");
-            else SetPicture(data, cover ? "Downloaded box art (cropped to the label)" : "Downloaded title screen");
+            else SetPicture(data, cover ? "Downloaded box art (fitted to the label)" : "Downloaded title screen");
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
         {

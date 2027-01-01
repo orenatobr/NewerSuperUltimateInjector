@@ -165,7 +165,7 @@
                   </Button>
                   <Button Name="PictureClear" Grid.Column="3" Classes="ghost" AutomationProperties.Name="Remove the picture"><Path Classes="icon muted" Data="{StaticResource IconClose}" /></Button>
                 </Grid>
-                <TextBlock Classes="sub" Text="Download sends the ROM's file name to raw.githubusercontent.com, only when you press it. With the 3D cartridge it looks for the box art first, which is cropped to the shape of the label." />
+                <TextBlock Classes="sub" Text="Download sends the ROM's file name to raw.githubusercontent.com, only when you press it. With the 3D cartridge it looks for the box art first, which is fitted to the shape of the label." />
               </StackPanel>
               <StackPanel Spacing="4">
                 <TextBlock Classes="label" Text="Cartridge labels folder (optional)" />

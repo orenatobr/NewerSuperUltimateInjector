@@ -248,6 +248,63 @@ public class CoverTests
         Assert.Contains("Named_Boxarts/Real", calls[1]);
     }
 
+    // a square box: the console's name down the left side (red), the art (green) and, on GBA, the seals along the bottom (blue)
+    private static byte[] BoxArt(double spine, double art = 1, int width = 500)
+    {
+        using var b = new SKBitmap(width, 500);
+        using (var c = new SKCanvas(b))
+        {
+            c.Clear(SKColors.Lime);
+            using var red = new SKPaint { Color = SKColors.Red };
+            using var blue = new SKPaint { Color = SKColors.Blue };
+            c.DrawRect(0, (int)(500 * art), width, 500, blue);
+            c.DrawRect(0, 0, (int)(width * spine), 500, red);
+        }
+        using var data = b.Encode(SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
+    }
+
+    [Theory]
+    [InlineData(GameSystem.Gba, 0.242, 0.865, 2.0)]
+    [InlineData(GameSystem.Gb, 0.21, 1.0, 190.0 / 160)]
+    [InlineData(GameSystem.Gbc, 0.21, 1.0, 190.0 / 160)]
+    public void Box_art_is_fitted_to_the_cartridge_label_without_the_spine(GameSystem system, double spine, double art, double aspect)
+    {
+        using var label = SKBitmap.Decode(Covers.LabelArt(BoxArt(spine, art), system));
+        Assert.Equal(aspect, (double)label.Width / label.Height, 2);
+        for (var y = 0; y < label.Height; y += 5)
+            for (var x = 0; x < label.Width; x += 5)
+            {
+                var p = label.GetPixel(x, y);
+                Assert.True(p.Green > 200 && p.Red < 60 && p.Blue < 60, $"only the art is left, found {p} at {x},{y}");
+            }
+    }
+
+    [Fact]
+    public void Only_the_square_box_art_of_the_game_boys_is_changed()
+    {
+        var square = BoxArt(0.2);
+        var tall = BoxArt(0.2, width: 300);
+        byte[] junk = [0x89, (byte)'P', (byte)'N', (byte)'G', 1, 2, 3, 4, 5];
+        Assert.Same(square, Covers.LabelArt(square, GameSystem.N64));
+        Assert.Same(square, Covers.LabelArt(square, GameSystem.Nds));
+        Assert.Same(tall, Covers.LabelArt(tall, GameSystem.Gba));
+        Assert.Same(junk, Covers.LabelArt(junk, GameSystem.Gba));
+    }
+
+    [Fact]
+    public async Task Download_fits_box_art_but_not_a_title_screen_or_a_japanese_box()
+    {
+        var picture = BoxArt(0.242, 0.865);
+        HttpClient Only(string folder) => new(new Stub(u => u.Contains(folder)
+            ? new HttpResponseMessage { Content = new ByteArrayContent(picture) }
+            : new HttpResponseMessage(System.Net.HttpStatusCode.NotFound)));
+        Assert.NotEqual(picture, await Covers.TryDownloadAsync(Only("Named_Boxarts"), GameSystem.Gba, "Game (USA)", cover: true));
+        Assert.Equal(picture, await Covers.TryDownloadAsync(Only("Named_Boxarts"), GameSystem.Gba, "Game (USA)"));
+        Assert.Equal(picture, await Covers.TryDownloadAsync(Only("Named_Titles"), GameSystem.Gba, "Game (USA)", cover: true));
+        Assert.Equal(picture, await Covers.TryDownloadAsync(Only("Named_Boxarts"), GameSystem.Gba, "Game (Japan)", cover: true));
+    }
+
     private sealed class Stub(Func<string, HttpResponseMessage> f) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => Task.FromResult(f(request.RequestUri!.ToString()));
