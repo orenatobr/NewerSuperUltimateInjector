@@ -141,7 +141,7 @@ public class CartridgeTests
     {
         using var label = Colors();
         using var scene = BannerScene.Load(CartridgeBanner.Build(kind, label, "My Game", "1999"));
-        // The N64 sticker is slate grey, darker than the plastic around it (about 90 against 140), the GBA back is charcoal all over.
+        // The N64 sticker is slate grey, darker than the plastic around it (about 90 against 140); the other backs only have dark screw holes.
         var limit = kind == CartridgeKind.N64 ? 110 : 60;
         int Dark(SKBitmap f, int limit)
         {
@@ -253,6 +253,22 @@ public class CartridgeTests
         var plastic = f.GetPixel(f.Width / 2, top + (int)((bottom - top) * 0.1));
         Assert.True(plastic.Red < 135 && plastic.Red > 60, $"the plastic is dark grey, was {plastic}");
         Assert.Equal(2, CartridgeBanner.LabelWidthOf(CartridgeKind.Gba) / CartridgeBanner.LabelHeightOf(CartridgeKind.Gba));
+    }
+
+    [Fact]
+    public void The_GBA_cartridge_is_one_plastic_front_and_back()
+    {
+        using var label = Colors();
+        using var scene = BannerScene.Load(CartridgeBanner.Build(CartridgeKind.Gba, label, "My Game", "1999"));
+        using var front = scene.Render(0, 640, 480);
+        using var turned = scene.Render(6, 640, 480); // half way through the turn: the back is facing the camera
+        // the plastic beside the label in front and beside the column behind
+        int Plastic(SKBitmap f)
+        {
+            var xs = Enumerable.Range(0, f.Width).Where(x => f.GetPixel(x, f.Height / 4).Alpha > 200).ToList();
+            return f.GetPixel(xs.Min() + (xs.Max() - xs.Min()) / 10, f.Height / 4).Red;
+        }
+        Assert.InRange(Plastic(front) - Plastic(turned), -25, 25);
     }
 
     [Theory]

@@ -154,6 +154,25 @@ public class InjectionTests
     }
 
     [Fact]
+    public void A_gba_job_with_a_base_cia_keeps_its_save_type_for_the_same_game_only()
+    {
+        using var d = new TempDir();
+        // the base holds game WXYZ, set up with an 8 KiB EEPROM
+        var baseCia = d.File("base.cia", GbaInjector.Inject(Fixtures.GbaTemplate(), Fixtures.GbaRom(2 << 20, "BASE", "WXYZ"),
+            new GbaOptions { UniqueId = 0x91234, Save = GbaSave.Eeprom64K }));
+        byte Save(string code)
+        {
+            var r = Injection.RunGba(new GbaRequest { RomPath = d.File(code + ".gba", Fixtures.GbaRom(2 << 20, code, code, "SRAM_V113")), BaseCiaPath = baseCia, OutputPath = d.File(code + ".cia"), Title = code });
+            var exe = Ncch.Parse(Cia.Parse(File.ReadAllBytes(r.Path)).Content).ExeFs.Get(".code");
+            return exe[exe.Length - GbaInjector.FooterSize + 8];
+        }
+        Assert.Equal((byte)GbaSave.Eeprom64K, Save("WXYZ"));
+        Assert.Equal((byte)GbaSave.Sram, Save("QRST"));
+        var ex = Assert.Throws<InjectorException>(() => Injection.RunGba(new GbaRequest { RomPath = d.File("o.gba", Fixtures.GbaRom(2 << 20)), BaseCiaPath = baseCia, OutputPath = baseCia, Title = "T" }));
+        Assert.Contains("overwrite the base", ex.Message);
+    }
+
+    [Fact]
     public void Suggested_ids_are_stable_and_inside_the_range()
     {
         var rom = Fixtures.N64Rom();

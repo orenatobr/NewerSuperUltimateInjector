@@ -74,6 +74,16 @@ internal static class UiSelfTest
             var gbaResult = await w.BuildAsync();
             Shot(w, "gba-done");
             Check("GBA CIA written", gbaResult is not null && File.Exists(gbaResult.Path) && Cia.Parse(File.ReadAllBytes(gbaResult.Path)).TitleId != 0);
+            var gbaBase = Path.Combine(dir, "gba-base.cia");
+            File.WriteAllBytes(gbaBase, Synthetic.GbaTemplate());
+            w.SetGbcBase(Path.Combine(dir, "missing.cia"));
+            await Pump();
+            Check("GBA refuses a base CIA that is not there", !w.CanBuild && w.Hint.Contains("base CIA"));
+            w.SetGbcBase(gbaBase);
+            await Pump();
+            Shot(w, "gba-base");
+            Check("GBA CIA written on a base the user gives", await w.BuildAsync() is not null);
+            w.SetGbcBase("");
 
             w.Pick(GameSystem.N64);
             await Pump();

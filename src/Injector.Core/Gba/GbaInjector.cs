@@ -38,13 +38,7 @@ public static class GbaInjector
     public static byte[] Inject(byte[] templateCia, byte[] rom, GbaOptions o)
     {
         var info = GbaRomInfo.Read(rom);
-        var cia = Cia.Parse(templateCia);
-        var ncch = Ncch.Parse(cia.Content);
-        var code = ncch.ExeFs.Get(".code");
-        if (code.Length < FooterSize + (1 << 20) || Bin.U32(code, code.Length - FooterSize + 4) + (long)FooterSize != code.Length)
-            throw new InjectorException(
-                "The template is not a GBA Virtual Console CIA (its code is not a ROM followed by the 864 byte footer).");
-
+        var (cia, ncch, code) = Open(templateCia);
         var romSize = GbaRomInfo.PaddedSize(rom.Length);
         var save = o.Save ?? info.Save;
         ncch.ExeFs.Set(".code", BuildCode(code, rom, romSize, save));
@@ -65,6 +59,27 @@ public static class GbaInjector
         cia.Seal(tid, TitleIds.SaveDataSize(ncch.ExHeader), o.Version);
         if (o.Smdh is { } s) cia.SetSmdh(s);
         return cia.Build();
+    }
+
+    /// <summary>The save type of a title that already holds this game (same game code), or <c>null</c> if it holds another one.</summary>
+    /// <exception cref="InjectorException">The CIA is not a GBA Virtual Console title.</exception>
+    public static GbaSave? SaveOfSameGame(byte[] templateCia, string gameCode)
+    {
+        var code = Open(templateCia).Code;
+        return gameCode.Length == 4 && System.Text.Encoding.ASCII.GetString(code, 0xAC, 4) == gameCode
+            ? (GbaSave)code[code.Length - FooterSize + 8]
+            : null;
+    }
+
+    private static (Cia Cia, Ncch Ncch, byte[] Code) Open(byte[] templateCia)
+    {
+        var cia = Cia.Parse(templateCia);
+        var ncch = Ncch.Parse(cia.Content);
+        var code = ncch.ExeFs.Get(".code");
+        if (code.Length < FooterSize + (1 << 20) || Bin.U32(code, code.Length - FooterSize + 4) + (long)FooterSize != code.Length)
+            throw new InjectorException(
+                "The base CIA is not a GBA Virtual Console title (its code is not a ROM followed by the 864 byte footer).");
+        return (cia, ncch, code);
     }
 
     /// <summary>The new <c>.code</c>: the ROM padded to <paramref name="romSize"/>, then the template's footer with its size and save type.</summary>

@@ -65,6 +65,7 @@ public sealed partial class MainWindow : Window
         ModeGbc.IsCheckedChanged += (_, _) => { if (ModeGbc.IsChecked == true) SwitchMode(GameSystem.Gbc); };
         GbcBaseBox.TextChanged += (_, _) =>
         {
+            if (Mode == GameSystem.Gba) _settings.GbaBaseCia = GbcBaseBox.Text ?? "";
             if (Mode == GameSystem.Gb) _settings.GbBase = GbcBaseBox.Text ?? "";
             if (Mode == GameSystem.Gbc) _settings.GbcBase = GbcBaseBox.Text ?? "";
             AfterEdit();
@@ -151,11 +152,15 @@ public sealed partial class MainWindow : Window
         SavePanel.IsVisible = gba;
         N64Panel.IsVisible = mode == GameSystem.N64;
         NdsPanel.IsVisible = mode == GameSystem.Nds;
-        GbcPanel.IsVisible = GameBoy;
-        if (GameBoy)
+        GbcPanel.IsVisible = gba || GameBoy;
+        if (GbcPanel.IsVisible)
         {
-            GbcBaseLabel.Text = $"Base CIA (a {(mode == GameSystem.Gb ? "Game Boy" : "Game Boy Color")} Virtual Console title)";
-            GbcBaseBox.Text = mode == GameSystem.Gb ? _settings.GbBase : _settings.GbcBase;
+            var console = mode switch { GameSystem.Gb => "Game Boy", GameSystem.Gbc => "Game Boy Color", _ => "Game Boy Advance" };
+            GbcBaseLabel.Text = $"Base CIA ({(gba ? "optional: " : "")}a {console} Virtual Console title)";
+            GbcBaseBox.Text = mode switch { GameSystem.Gb => _settings.GbBase, GameSystem.Gbc => _settings.GbcBase, _ => _settings.GbaBaseCia };
+            GbcBaseNote.Text = gba
+                ? "Leave it empty to use the app's own base, which is experimental. With a title you own, its emulator settings are kept."
+                : "The emulator is Nintendo's and is not part of this app: it comes from this CIA, which you own. Only the game, the icon, the banner and the title ID change.";
         }
         RomBrowseText.Text = "Browse";
         SaveHint.Text = "";
@@ -411,6 +416,7 @@ public sealed partial class MainWindow : Window
         if (_romPath is null) problems.Add("choose a ROM");
         else if ((Mode switch { GameSystem.Gba => _gba, GameSystem.N64 => _n64, GameSystem.Gb or GameSystem.Gbc => _gbc, _ => (object?)_nds }) is null) problems.Add("choose a usable ROM");
         if (GameBoy && !File.Exists(GbcBaseBox.Text?.Trim())) problems.Add("choose the base CIA");
+        if (Mode == GameSystem.Gba && !string.IsNullOrWhiteSpace(GbcBaseBox.Text) && !File.Exists(GbcBaseBox.Text.Trim())) problems.Add("choose a base CIA that exists, or leave it empty");
         if (string.IsNullOrWhiteSpace(TitleBox.Text)) problems.Add("type a name");
         var idBad = IdAuto.IsChecked != true && ParsedId() is null;
         if (idBad) problems.Add("fix the title ID");
@@ -497,7 +503,7 @@ public sealed partial class MainWindow : Window
                 var req = new GbaRequest
                 {
                     RomPath = _romPath!, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id,
-                    Save = ChosenSave, Picture = _picture, Year = year, Cartridge = Cartridge.IsChecked == true,
+                    Save = ChosenSave, BaseCiaPath = GbcBaseBox.Text?.Trim(), Picture = _picture, Year = year, Cartridge = Cartridge.IsChecked == true,
                 };
                 job = () => Injection.RunGba(req, log);
             }
@@ -584,10 +590,10 @@ public sealed partial class MainWindow : Window
     internal bool PictureFromFolder => _picture is not null && _pictureFromFolder;
     internal Task UseLabelFolderAsync(string? folder) => SetLabelFolderAsync(folder);
     internal GameSystem ActiveMode => Mode;
-    internal bool SavePanelShown => SavePanel.IsVisible && !N64Panel.IsVisible && !NdsPanel.IsVisible && !GbcPanel.IsVisible;
+    internal bool SavePanelShown => SavePanel.IsVisible && !N64Panel.IsVisible && !NdsPanel.IsVisible;
     private bool GameBoy => Mode is GameSystem.Gb or GameSystem.Gbc;
     internal bool PanelShownFor(GameSystem system) =>
         SavePanel.IsVisible == (system == GameSystem.Gba) && N64Panel.IsVisible == (system == GameSystem.N64) && NdsPanel.IsVisible == (system == GameSystem.Nds)
-        && GbcPanel.IsVisible == (system is GameSystem.Gb or GameSystem.Gbc);
+        && GbcPanel.IsVisible == (system is GameSystem.Gba or GameSystem.Gb or GameSystem.Gbc);
     internal bool IconShown => IconPreview.Source is not null && BannerPreview.Source is not null;
 }

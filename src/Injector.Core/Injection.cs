@@ -19,8 +19,10 @@ public sealed class GbaRequest
     public required string Title { get; init; }
     /// <summary>Unique title ID (20 bits); <c>null</c> derives one from the ROM.</summary>
     public uint? UniqueId { get; init; }
-    /// <summary>Save hardware; <c>null</c> detects it.</summary>
+    /// <summary>Save hardware; <c>null</c> detects it (or keeps the base CIA's, when it holds the same game).</summary>
     public GbaSave? Save { get; init; }
+    /// <summary>A GBA Virtual Console CIA, decrypted, whose emulator settings are kept; <c>null</c> uses the app's own base.</summary>
+    public string? BaseCiaPath { get; init; }
     /// <summary>Title screen or box art; <c>null</c> draws a placeholder.</summary>
     public byte[]? Picture { get; init; }
     /// <summary>Release year for the banner plate.</summary>
@@ -256,10 +258,23 @@ public static class Injection
         log?.Report("Reading the ROM");
         var rom = ReadFile(r.RomPath);
         var info = GbaRomInfo.Read(rom);
-        log?.Report("Building the app's own GBA base");
-        var baseCia = GbaBase.Build();
+        var save = r.Save;
+        byte[] baseCia;
+        if (string.IsNullOrWhiteSpace(r.BaseCiaPath))
+        {
+            log?.Report("Building the app's own GBA base");
+            baseCia = GbaBase.Build();
+        }
+        else
+        {
+            log?.Report("Reading the base CIA");
+            baseCia = ReadFile(r.BaseCiaPath);
+            if (string.Equals(Path.GetFullPath(r.OutputPath), Path.GetFullPath(r.BaseCiaPath), StringComparison.OrdinalIgnoreCase))
+                throw new InjectorException("The output file would overwrite the base CIA; choose another name.");
+            save ??= GbaInjector.SaveOfSameGame(baseCia, info.GameCode);
+        }
         var notes = new List<string>();
-        if (info.SaveSizeIsGuess && r.Save is null) notes.Add("This game uses EEPROM and the file does not say whether it is 8 or 64 KiB. 8 KiB was assumed: if saving fails, choose EEPROM 64 KiB.");
+        if (info.SaveSizeIsGuess && save is null) notes.Add("This game uses EEPROM and the file does not say whether it is 8 or 64 KiB. 8 KiB was assumed: if saving fails, choose EEPROM 64 KiB.");
 
         log?.Report("Drawing the icon and banner");
         using var art = MakeArt(new ArtInputs
@@ -269,7 +284,7 @@ public static class Injection
 
         var id = r.UniqueId ?? SuggestId(rom, GbaIdFirst, GbaIdLast);
         log?.Report("Building the CIA");
-        var cia = GbaInjector.Inject(baseCia, rom, new GbaOptions { UniqueId = id, Save = r.Save, Smdh = art.Smdh, Banner = art.Banner });
+        var cia = GbaInjector.Inject(baseCia, rom, new GbaOptions { UniqueId = id, Save = save, Smdh = art.Smdh, Banner = art.Banner });
         return Write(r.OutputPath, r.RomPath, cia, id, notes, log);
     }
 
