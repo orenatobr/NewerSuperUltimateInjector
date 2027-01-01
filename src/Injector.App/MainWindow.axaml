@@ -116,7 +116,7 @@
                   <TextBox Name="GbcBaseBox" PlaceholderText="A decrypted .cia" AutomationProperties.Name="Base CIA" />
                   <Button Name="GbcBaseBrowse" Grid.Column="1" Classes="ghost" AutomationProperties.Name="Choose the base CIA"><Path Classes="icon muted" Data="{StaticResource IconFolder}" /></Button>
                 </Grid>
-                <TextBlock Classes="sub" TextWrapping="Wrap" Text="The emulator is Nintendo's and is not part of this app: it comes from this CIA, which you own. Only the game, the icon, the banner and the title ID change." />
+                <TextBlock Name="GbcBaseNote" Classes="sub" TextWrapping="Wrap" />
               </StackPanel>
               <StackPanel Name="NdsPanel" Spacing="4">
                 <TextBlock Classes="label" Text="Folder of the ROMs on the SD card" />

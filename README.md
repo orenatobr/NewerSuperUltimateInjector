@@ -23,7 +23,7 @@ HOME Menu like any other title. There is a macOS app (Apple silicon) and a Windo
 - **Game Boy** and **Game Boy Color** put the ROM into a Virtual Console title, as New Super Ultimate Injector does. They are
   the two modes that need a file of yours: a base CIA. See [Game Boy and Game Boy Color](#game-boy-and-game-boy-color).
 
-**GBA, N64 and DS need no file of yours.** They can be made from the ROM alone: the app has its own base for a GBA Virtual Console title,
+**GBA, N64 and DS need no file of yours** (GBA accepts a base CIA, see the options). They can be made from the ROM alone: the app has its own base for a GBA Virtual Console title,
 and draws its own banner and icon in the Virtual Console look (a framed screen and a name plate on the banner model, the icon bevel, and
 its own jingle). The preview shows the banner animated as the HOME Menu will play it: the 3D model turns and, for a cartridge, spins.
 The GBA base is written by the app itself and is **experimental**: see Status.
@@ -56,7 +56,7 @@ blocked by Gatekeeper; the command above avoids that. You can also take the file
 |---|---|---|
 | Save memory | GBA | Detected from the ROM (SRAM, EEPROM, Flash, clock). EEPROM games do not say if they have 8 or 64 KiB, so 8 KiB is assumed; if saving fails, choose 64 KiB. |
 | Game settings | N64 | `settings.txt` of the game: filter, frame skip, button map and the rest. ctr64 also edits it from its own menu on the console. Some games can start with their own defaults, for example Pokémon Stadium 2 (frame skip off). |
-| Base CIA | GB, GBC | The Virtual Console CIA of that console the emulator comes from. Each mode remembers its own between runs. |
+| Base CIA | GBA, GB, GBC | The Virtual Console CIA of that console the emulator comes from. Optional for GBA: with one, its emulator settings are kept (and its save type, when it already holds the same game) instead of using the app's experimental base. Each mode remembers its own between runs. |
 | SD card folder | DS | The folder of the card that holds the ROM, `/roms/nds` to start with. The file name must be the same on the card. |
 | Year | all | Written on the banner plate ("Released: 1998"). Filled in for the games the author already had. |
 | Picture | all | A title screen or box art in PNG or JPEG; without one a placeholder is drawn. **Download** looks the ROM's file name up in [libretro-thumbnails](https://github.com/libretro-thumbnails) on GitHub, only when you press it. |

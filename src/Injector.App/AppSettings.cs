@@ -23,6 +23,8 @@ public sealed class AppSettings
     /// <summary>Folder with the console's <c>boot9.bin</c> and <c>movable.sed</c>; empty makes CIAs without the ROM.</summary>
     public string KeysFolder { get; set; } = "";
 
+    /// <summary>The Game Boy Advance Virtual Console CIA to build on; empty uses the app's own base.</summary>
+    public string GbaBaseCia { get; set; } = "";
     /// <summary>The Game Boy Color Virtual Console CIA the emulator comes from.</summary>
     public string GbcBase { get; set; } = "";
     /// <summary>The Game Boy Virtual Console CIA the Game Boy mode builds on.</summary>

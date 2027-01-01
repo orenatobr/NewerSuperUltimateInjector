@@ -5,6 +5,18 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.16.0] - 2027-01-01
+
+### Added
+
+- GBA mode takes an optional **base CIA**: a Game Boy Advance Virtual Console title you own. Its emulator settings are kept, and its
+  save type when it already holds the same game. Without one the app's own base is used, as before. Checked by unit tests and
+  the self tests.
+
+### Changed
+
+- The 3D GBA cartridge banner: the flat arc above the label is a moulded recess, and the back is the same grey plastic as the front.
+
 ## [1.15.1] - 2027-01-01
 
 ### Changed

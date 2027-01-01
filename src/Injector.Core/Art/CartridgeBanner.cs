@@ -122,7 +122,7 @@ public static class CartridgeBanner
         Vector2[][] Pieces, Vector2[] Outline, Vector2 LabelCenter, Vector2 LabelSize, float Depth, float ConnectorY,
         float Recess, float Chamfer, float Bevel,
         Vector4[]? Marks = null, Vector2[][]? Decals = null, int DarkFrom = 1, Vector4 Back = default, Vector4[]? BackMarks = null, Vector4? BackColumn = null, int MarkCell = CellDark,
-        float CutBottomLeft = 0, Vector4? Contacts = null, Vector4 Groove = default);
+        float CutBottomLeft = 0, Vector4? Contacts = null, (Vector2[] Outer, Vector2[] Inner)? Hollow = null);
 
     private static Shape ShapeOf(CartridgeKind kind) => kind == CartridgeKind.Gb
         // the original Game Boy cartridge, from a photo of one beside a Color one: the same moulding with the top right corner cut
@@ -164,7 +164,7 @@ public static class CartridgeBanner
             [
                 [new(-1.3f, -7.05f), new(0, -7.75f), new(1.3f, -7.05f)],
             ],
-            Groove: new Vector4(0, 5.35f, 5.6f, 1.6f),
+            Hollow: (Stadium(0, 5.35f, 5.6f, 1.6f), Stadium(0, 5.35f, 5.25f, 1.25f)),
             MarkCell: CellShade,
             DarkFrom: 99,
             Back: new Vector4(0, -2.2f, 5f, 3f),
@@ -211,8 +211,9 @@ public static class CartridgeBanner
             ],
             new Vector2(0, -0.69f), new Vector2(17.2f, 8.6f), 3.0f, -6.5f,
             Recess: 0.25f, Chamfer: 0.35f, Bevel: 0.2f,
-            // the curved band above the label (wider than the label's half, a crescent of the flange) and the chevron under it
-            Decals: [Arc(0, 3.95f, 8.2f, 1.45f), [new(-2.3f, -5.4f), new(2.3f, -5.4f), new(0, -6.2f)]],
+            // the arched recess above the label (the real one has its lettering there, left out) and the chevron under it
+            Decals: [[new(-2.3f, -5.4f), new(2.3f, -5.4f), new(0, -6.2f)]],
+            Hollow: (Arc(0, 3.9f, 8.6f, 1.75f), Arc(0, 4.2f, 7.8f, 1.15f)),
             DarkFrom: 99,
             Back: new Vector4(0, 1.98f, 4.6f, 2.18f),
             BackMarks: [new(0, 5.44f, 0.5f, 0.5f), new(0, -1.16f, 0.5f, 0.5f)],
@@ -334,7 +335,7 @@ public static class CartridgeBanner
         foreach (var m in s.Marks ?? []) Quad(mesh, new Vector2(m.X, m.Y), new Vector2(m.Z, m.W), front + 0.03f, At, CellU(s.MarkCell), CellV(s.MarkCell, 0.5f));
         foreach (var d in s.Decals ?? [])
             mesh.Polygon(d.Select(p => At(p, front + 0.03f, CellU(CellDecal), CellV(CellDecal, 0.5f))).ToList(), Vector3.UnitZ);
-        if (s.Groove.Z > 0) Groove(mesh, s.Groove, At, front + 0.03f);
+        if (s.Hollow is { } hollow) Hollow(mesh, hollow.Outer, hollow.Inner, At, front + 0.03f);
         // The recess: its walls (lit where they face the light) and its floor, which carries the picture.
         var l = s.LabelCenter - s.LabelSize / 2;
         var floor = front - s.Recess;
@@ -371,24 +372,16 @@ public static class CartridgeBanner
     }
 
     /// <summary>
-    /// A recess with round ends (centre x, centre y, half width, half height), painted flat on the face: a ring that is shaded
-    /// where the recess hides the light and lit where it faces it, around a floor that gets lighter towards the bottom.
+    /// A moulded recess painted flat on the face: a ring between two outlines with the same number of points (counter-clockwise),
+    /// shaded where the recess hides the light and lit where it faces it, around a floor that gets lighter towards the bottom.
     /// </summary>
-    private static void Groove(Mesh mesh, Vector4 g, Func<Vector2, float, float, float, Vertex> at, float z)
+    private static void Hollow(Mesh mesh, Vector2[] outer, Vector2[] inner, Func<Vector2, float, float, float, Vertex> at, float z)
     {
-        var (centre, straight, radius) = (new Vector2(g.X, g.Y), g.Z - g.W, g.W);
-        // counter-clockwise: up the right end, then down the left one
-        List<Vector2> Ring(float r) => Enumerable.Range(0, 12).Select(i =>
+        var (low, high) = (outer.Min(p => p.Y), outer.Max(p => p.Y));
+        mesh.Polygon(inner.Select(p => at(p, z, CellU(CellDecal), CellV(CellDecal, (p.Y - low) / (high - low)))).ToList(), Vector3.UnitZ);
+        for (var i = 0; i < outer.Length; i++)
         {
-            var angle = MathF.PI * ((i % 6) / 5f - 0.5f + i / 6);
-            return centre + new Vector2(i < 6 ? straight : -straight, 0) + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * r;
-        }).ToList();
-        List<Vector2> outer = Ring(radius), inner = Ring(radius - 0.35f);
-
-        mesh.Polygon(inner.Select(p => at(p, z, CellU(CellDecal), CellV(CellDecal, (p.Y - centre.Y + radius) / (2 * radius)))).ToList(), Vector3.UnitZ);
-        for (var i = 0; i < outer.Count; i++)
-        {
-            var j = (i + 1) % outer.Count;
+            var j = (i + 1) % outer.Length;
             var edge = outer[j] - outer[i];
             var lit = Vector2.Dot(Vector2.Normalize(new Vector2(-edge.Y, edge.X)), Light);
             var cell = lit > 0.1f ? CellLit : lit < -0.1f ? CellWallShade : CellShade;
@@ -396,6 +389,15 @@ public static class CartridgeBanner
             mesh.Polygon([at(outer[i], z, u, v), at(outer[j], z, u, v), at(inner[j], z, u, v), at(inner[i], z, u, v)], Vector3.UnitZ);
         }
     }
+
+    /// <summary>A rectangle with round ends (centre x, centre y, half width, half height), counter-clockwise: up the right end, down the left one.</summary>
+    private static Vector2[] Stadium(float x, float y, float halfWidth, float radius) =>
+        [.. Enumerable.Range(0, 12).Select(i =>
+        {
+            var angle = MathF.PI * ((i % 6) / 5f - 0.5f + i / 6);
+            var end = i < 6 ? halfWidth - radius : radius - halfWidth;
+            return new Vector2(x + end + MathF.Cos(angle) * radius, y + MathF.Sin(angle) * radius);
+        })];
 
     /// <summary>The opening of the label: its rectangle with the corners cut off, counter-clockwise.</summary>
     private static List<Vector2> LabelHole(Shape s)
@@ -511,7 +513,7 @@ public static class CartridgeBanner
     {
         var (cx, cy, hw, hh) = (s.Back.X, s.Back.Y, s.Back.Z, s.Back.W);
         if (s.BackColumn is { } col)
-            Quad(mesh, new Vector2(col.X, col.Y), new Vector2(col.Z, col.W), back - 0.02f, at, CellU(CellWallLit), CellV(CellWallLit, 0.5f), -Vector3.UnitZ);
+            Quad(mesh, new Vector2(col.X, col.Y), new Vector2(col.Z, col.W), back - 0.02f, at, CellU(CellFront), CellV(CellFront, 0.5f), -Vector3.UnitZ);
         foreach (var m in s.BackMarks ?? [])
         {
             // the screw holes are round, the other marks are the small notches of the moulding
@@ -584,13 +586,13 @@ public static class CartridgeBanner
         {
             // charcoal plastic, as on the photo of a real cartridge; the lit and shaded edges and the walls of the recess are its lighter and darker steps
             Cell(c, CellFront, Scale(106, 1f), Scale(86, 1f));
-            Cell(c, CellBack, Scale(46, 1f), Scale(38, 1f));
+            Cell(c, CellBack, Scale(94, 1f), Scale(76, 1f));
             Cell(c, CellSide, Scale(62, 1f), Scale(46, 1f));
             Cell(c, CellLit, Scale(136, 1f), Scale(122, 1f));
             Cell(c, CellShade, Scale(60, 1f), Scale(48, 1f));
             Cell(c, CellWallLit, Scale(92, 1f), Scale(80, 1f));
             Cell(c, CellWallShade, Scale(40, 1f), Scale(30, 1f));
-            Cell(c, CellDecal, Scale(56, 1f), Scale(70, 1f));
+            Cell(c, CellDecal, Scale(74, 1f), Scale(58, 1f));
         }
         else if (kind is CartridgeKind.Gbc or CartridgeKind.Gb)
         {
