@@ -123,6 +123,32 @@ public static class Synthetic
         return rom;
     }
 
+    /// <summary>A Game Boy Color ROM image with a valid header checksum.</summary>
+    public static byte[] GbcRom(string title = "TEST GAME", string code = "BTSE", byte revision = 0, bool color = true, int size = 0x8000)
+    {
+        var rom = new byte[size];
+        for (var i = 0x150; i < size; i++) rom[i] = (byte)(i * 5 + 1);
+        Encoding.ASCII.GetBytes(title).CopyTo(rom, 0x134);
+        if (color)
+        {
+            Encoding.ASCII.GetBytes(code).CopyTo(rom, 0x13F);
+            rom[0x143] = 0xC0;
+        }
+        rom[0x148] = (byte)System.Numerics.BitOperations.Log2((uint)(size / 0x8000));
+        rom[0x14A] = 1;
+        rom[0x14C] = revision;
+        byte check = 0;
+        for (var i = 0x134; i < 0x14D; i++) check = (byte)(check - rom[i] - 1);
+        rom[0x14D] = check;
+        return rom;
+    }
+
+    /// <summary>A CIA shaped like a Game Boy Color Virtual Console one: an emulator in .code and the game in the RomFS.</summary>
+    public static byte[] GbcTemplate(ulong tid = 0x0004000000C0DE00) => Application(tid,
+        [(".code", new byte[0x3000]), ("banner", VcBanner().Build()), ("icon", Smdh())],
+        RomFsBuilder.Build([("rom/rom.bin", GbcRom("OLD GAME", "BOLD")), ("config.ini", "[CGB]"u8.ToArray()), ("lang/a.lang", new byte[64])]),
+        false, "CGB-P-OLDG");
+
     /// <summary>An N64 ROM image with the given magic (a byte order marker) and a name in the header.</summary>
     public static byte[] N64Rom(int size = 0x2000, uint magic = 0x80371240)
     {

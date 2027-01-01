@@ -28,7 +28,7 @@ internal static class UiSelfTest
 
             // Going GBA -> N64 -> GBA must leave the window in GBA mode (it stayed in N64: the radio button's event arrived while the
             // other one still looked checked).
-            foreach (var system in new[] { GameSystem.N64, GameSystem.Gba, GameSystem.Nds, GameSystem.N64, GameSystem.Gba })
+            foreach (var system in new[] { GameSystem.N64, GameSystem.Gba, GameSystem.Nds, GameSystem.Gbc, GameSystem.N64, GameSystem.Gba })
             {
                 w.Pick(system);
                 await Task.Delay(400); await Pump();
@@ -128,6 +128,26 @@ internal static class UiSelfTest
             Shot(w, "nds-cartridge");
             var ndsResult = await w.BuildAsync();
             Check("DS CIA written", ndsResult is not null && Cia.Parse(File.ReadAllBytes(ndsResult.Path)).TitleId >> 32 == 0x00040000);
+            w.SetCartridge(false);
+            var gbc = Path.Combine(dir, "Hero Color (USA).gbc");
+            File.WriteAllBytes(gbc, Synthetic.GbcRom("HERO", "BHRE"));
+            var gbcBase = Path.Combine(dir, "base.cia");
+            File.WriteAllBytes(gbcBase, Synthetic.GbcTemplate());
+            w.Pick(GameSystem.Gbc);
+            await Pump();
+            w.SetGbcBase("");
+            await w.LoadRomAsync(gbc);
+            Check("GBC ROM recognised", w.RomStatusText.Contains("BHRE") && w.TitleValue == "Hero Color");
+            w.SetOutput(Path.Combine(dir, "herocolor.cia"));
+            Check("GBC waits for the base CIA", !w.CanBuild && w.Hint.Contains("base CIA"));
+            w.SetGbcBase(gbcBase);
+            w.SetCartridge(true);
+            await Task.Delay(700); await Pump();
+            await ShownAsync(w);
+            Check("GBC preview drawn and ready to build", w.IconShown && w.CanBuild);
+            Shot(w, "gbc-cartridge");
+            var gbcResult = await w.BuildAsync();
+            Check("GBC CIA written", gbcResult is not null && Ncch.Parse(Cia.Parse(File.ReadAllBytes(gbcResult.Path)).Content).ProductCode == "CGB-P-BHRE");
             w.SetCartridge(false);
             w.Pick(GameSystem.N64);
             await Pump();

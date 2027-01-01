@@ -11,6 +11,8 @@ public enum GameSystem
     N64,
     /// <summary>Nintendo DS, as a forwarder that starts the ROM from the SD card with nds-bootstrap.</summary>
     Nds,
+    /// <summary>Game Boy Color, in the Virtual Console emulator of a CIA the user gives.</summary>
+    Gbc,
 }
 
 /// <summary>Finds a title screen for a ROM in the public libretro-thumbnails collection (only when the user asks).</summary>
@@ -29,6 +31,7 @@ public static partial class Covers
         {
             GameSystem.Gba => "Nintendo_-_Game_Boy_Advance",
             GameSystem.N64 => "Nintendo_-_Nintendo_64",
+            GameSystem.Gbc => "Nintendo_-_Game_Boy_Color",
             _ => "Nintendo_-_Nintendo_DS",
         };
         var names = new[] { romFileStem, RevisionTag().Replace(romFileStem, "").Trim() }.Distinct().Select(Safe).Distinct().ToList();

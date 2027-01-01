@@ -51,6 +51,16 @@ internal static class SelfTest
                 var n = Ncch.Parse(Cia.Parse(File.ReadAllBytes(r.Path)).Content);
                 return Encoding.UTF8.GetString(RomFsBuilder.Read(n.RomFs).Single().Data) == "sd:/roms/nds/Game (USA).nds";
             });
+            var gbcRom = Path.Combine(dir, "Game (USA).gbc");
+            var gbcBase = Path.Combine(dir, "base.cia");
+            File.WriteAllBytes(gbcRom, Synthetic.GbcRom());
+            File.WriteAllBytes(gbcBase, Synthetic.GbcTemplate());
+            Check("GBC Virtual Console CIA", () =>
+            {
+                var r = Injection.RunGbc(new GbcRequest { RomPath = gbcRom, OutputPath = Path.Combine(dir, "c.cia"), Title = "Self Test", BaseCiaPath = gbcBase, Cartridge = true });
+                var n = Ncch.Parse(Cia.Parse(File.ReadAllBytes(r.Path)).Content);
+                return RomFsBuilder.Read(n.RomFs).Single(f => f.Path == "rom/rom.bin").Data.SequenceEqual(File.ReadAllBytes(gbcRom));
+            });
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
         Console.WriteLine(failures == 0 ? "ALL OK" : $"{failures} FAILED");

@@ -18,7 +18,7 @@
           </Border>
           <StackPanel Grid.Column="1" Margin="14,0,0,0" VerticalAlignment="Center" Spacing="1">
             <TextBlock Classes="h1" Text="NewerSuperUltimateInjector" />
-            <TextBlock Name="VersionText" Classes="sub" Text="Game Boy Advance, Nintendo 64 and Nintendo DS games on the 3DS HOME Menu" />
+            <TextBlock Name="VersionText" Classes="sub" Text="Game Boy Advance, Game Boy Color, Nintendo 64 and Nintendo DS games on the 3DS HOME Menu" />
           </StackPanel>
           <Button Name="AboutButton" Grid.Column="2" Classes="ghost" VerticalAlignment="Center" AutomationProperties.Name="About and credits">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -27,23 +27,29 @@
             </StackPanel>
           </Button>
         </Grid>
-        <UniformGrid Columns="3">
+        <UniformGrid Columns="4">
           <RadioButton Name="ModeGba" Classes="tile" GroupName="Mode" IsChecked="True">
             <StackPanel Spacing="2">
               <TextBlock Classes="label" Text="Game Boy Advance" />
-              <TextBlock Classes="sub" Text="Virtual Console title, built on the app's own base (experimental)" />
+              <TextBlock Classes="sub" TextWrapping="Wrap" Text="Virtual Console title, built on the app's own base (experimental)" />
             </StackPanel>
           </RadioButton>
           <RadioButton Name="ModeN64" Classes="tile" GroupName="Mode">
             <StackPanel Spacing="2">
               <TextBlock Classes="label" Text="Nintendo 64" />
-              <TextBlock Classes="sub" Text="One CIA per game, running on ctr64, in the Virtual Console look" />
+              <TextBlock Classes="sub" TextWrapping="Wrap" Text="One CIA per game, running on ctr64, in the Virtual Console look" />
             </StackPanel>
           </RadioButton>
-          <RadioButton Name="ModeNds" Classes="tile" Margin="0" GroupName="Mode">
+          <RadioButton Name="ModeNds" Classes="tile" GroupName="Mode">
             <StackPanel Spacing="2">
               <TextBlock Classes="label" Text="Nintendo DS" />
-              <TextBlock Classes="sub" TextWrapping="Wrap" Text="Starts with nds-bootstrap; the ROM goes inside the CIA or stays on the SD card" />
+              <TextBlock Classes="sub" TextWrapping="Wrap" Text="Runs through nds-bootstrap; ROM in the CIA or on the card" />
+            </StackPanel>
+          </RadioButton>
+          <RadioButton Name="ModeGbc" Classes="tile" Margin="0" GroupName="Mode">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="label" Text="Game Boy Color" />
+              <TextBlock Classes="sub" TextWrapping="Wrap" Text="Virtual Console title, on the emulator of a CIA you give" />
             </StackPanel>
           </RadioButton>
         </UniformGrid>
@@ -97,6 +103,14 @@
                 <TextBlock Classes="label" Text="Save memory" />
                 <ComboBox Name="SaveCombo" AutomationProperties.Name="Save memory" />
                 <TextBlock Name="SaveHint" Classes="sub" />
+              </StackPanel>
+              <StackPanel Name="GbcPanel" Spacing="4">
+                <TextBlock Classes="label" Text="Base CIA (a Game Boy Color Virtual Console title)" />
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <TextBox Name="GbcBaseBox" PlaceholderText="A decrypted .cia" AutomationProperties.Name="Base CIA" />
+                  <Button Name="GbcBaseBrowse" Grid.Column="1" Classes="ghost" AutomationProperties.Name="Choose the base CIA"><Path Classes="icon muted" Data="{StaticResource IconFolder}" /></Button>
+                </Grid>
+                <TextBlock Classes="sub" TextWrapping="Wrap" Text="The emulator is Nintendo's and is not part of this app: it comes from this CIA, which you own. Only the game, the icon, the banner and the title ID change." />
               </StackPanel>
               <StackPanel Name="NdsPanel" Spacing="4">
                 <TextBlock Classes="label" Text="Folder of the ROMs on the SD card" />
