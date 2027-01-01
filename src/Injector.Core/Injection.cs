@@ -130,7 +130,7 @@ public static class Injection
     public const uint GbcIdFirst = 0x80000, GbcIdLast = 0x8FFFF;
 
     /// <summary>First and last unique ID the app hands out for Game Boy titles.</summary>
-    public const uint GbIdFirst = 0x90000, GbIdLast = 0x9FFFF;
+    public const uint GbIdFirst = 0x70000, GbIdLast = 0x7FFFF;
 
     /// <summary>The unique ID for a Game Boy or Game Boy Color ROM, in the range of its console.</summary>
     public static uint SuggestGameBoyId(GameSystem system, byte[] rom) =>

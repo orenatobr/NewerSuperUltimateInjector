@@ -95,6 +95,17 @@ public class GbcTests
     public void Original_game_boy_covers_come_from_its_own_collection() =>
         Assert.All(Covers.Urls(GameSystem.Gb, "Tetris (World)"), u => Assert.Contains("Nintendo_-_Game_Boy/", u));
 
+    [Fact]
+    public void No_two_consoles_share_a_title_id_range()
+    {
+        var ranges = new (uint First, uint Last)[]
+        {
+            (Injection.GbIdFirst, Injection.GbIdLast), (Injection.GbcIdFirst, Injection.GbcIdLast), (Injection.GbaIdFirst, Injection.GbaIdLast),
+            (Injection.N64IdFirst, Injection.N64IdLast), (Injection.NdsIdFirst, Injection.NdsIdLast),
+        }.OrderBy(r => r.First).ToList();
+        Assert.All(ranges.Zip(ranges.Skip(1)), pair => Assert.True(pair.First.Last < pair.Second.First, $"{pair.First} overlaps {pair.Second}"));
+    }
+
     [Theory]
     [InlineData(28, 4)]   // the first file names itself as its next sibling
     [InlineData(12, 8)]   // the root directory names itself as its first child
