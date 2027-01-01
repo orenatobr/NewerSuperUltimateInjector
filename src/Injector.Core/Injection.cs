@@ -31,16 +31,18 @@ public sealed class GbaRequest
     public bool Cartridge { get; init; }
 }
 
-/// <summary>Everything needed to make a Game Boy Color Virtual Console CIA.</summary>
+/// <summary>Everything needed to make a Game Boy or Game Boy Color Virtual Console CIA.</summary>
 public sealed class GbcRequest
 {
+    /// <summary><see cref="GameSystem.Gb"/> or <see cref="GameSystem.Gbc"/>: the look, the file tag and the ID range.</summary>
+    public GameSystem System { get; init; } = GameSystem.Gbc;
     /// <summary>Path of the <c>.gbc</c> or <c>.gb</c> ROM.</summary>
     public required string RomPath { get; init; }
     /// <summary>Where the CIA is written.</summary>
     public required string OutputPath { get; init; }
     /// <summary>Game name for the HOME Menu.</summary>
     public required string Title { get; init; }
-    /// <summary>A Game Boy Color Virtual Console CIA, decrypted: the emulator comes from it.</summary>
+    /// <summary>A Game Boy or Game Boy Color Virtual Console CIA, decrypted: the emulator and its settings come from it.</summary>
     public required string BaseCiaPath { get; init; }
     /// <summary>Unique title ID (20 bits); <c>null</c> derives one from the ROM.</summary>
     public uint? UniqueId { get; init; }
@@ -127,6 +129,13 @@ public static class Injection
     /// <summary>First and last unique ID the app hands out for Game Boy Color titles.</summary>
     public const uint GbcIdFirst = 0x80000, GbcIdLast = 0x8FFFF;
 
+    /// <summary>First and last unique ID the app hands out for Game Boy titles.</summary>
+    public const uint GbIdFirst = 0x90000, GbIdLast = 0x9FFFF;
+
+    /// <summary>The unique ID for a Game Boy or Game Boy Color ROM, in the range of its console.</summary>
+    public static uint SuggestGameBoyId(GameSystem system, byte[] rom) =>
+        system == GameSystem.Gb ? SuggestId(rom, GbIdFirst, GbIdLast) : SuggestId(rom, GbcIdFirst, GbcIdLast);
+
     /// <summary>
     /// The default file name of a CIA: <c>[CIA][GBA] Name - Subtitle (USA) (Rev 1).cia</c>. The name is the ROM's file name without its
     /// tags (the region, languages and revision of No-Intro names); the region (USA, EUR, JPN...) and the revision are the ones the ROM's
@@ -144,6 +153,8 @@ public static class Injection
             GameSystem.Gba => ((char)header[0xAF], header[0xBC], "GBA"),
             GameSystem.N64 => ((char)header[0x3E], header[0x3F], "N64"),
             // newer Color games end their code with the region's letter; the others only say Japan or not
+            // the header says 0 for Japan and also for early world releases, so there the "(World)" of the file name decides
+            GameSystem.Gb => (header[0x14A] == 0 && !romFileStem.Contains("(World)") ? 'J' : 'W', header[0x14C], "GB"),
             GameSystem.Gbc => (GbcRomInfo.Read(rom).GameCode?[3] ?? (header[0x14A] == 0 ? 'J' : 'W'), header[0x14C], "GBC"),
             _ => ((char)header[0x0F], header[0x1E], "NDS"),
         };
@@ -153,7 +164,7 @@ public static class Injection
             'J' => "JPN",
             'K' => "KOR",
             'C' => "CHN",
-            'W' when system == GameSystem.Gbc => "WLD",
+            'W' when system is GameSystem.Gb or GameSystem.Gbc => "WLD",
             'P' or 'D' or 'F' or 'I' or 'S' or 'X' or 'Y' or 'Z' or 'H' or 'L' or 'W' or 'U' => "EUR",
             _ => "WLD",
         };
@@ -214,6 +225,7 @@ public static class Injection
         {
             GameSystem.Gba => ("GBA", "Game Boy Advance", CartridgeKind.Gba),
             GameSystem.N64 => ("N64", $"Nintendo 64 (ctr64 {Ctr64Version})", CartridgeKind.N64),
+            GameSystem.Gb => ("GB", "Game Boy", CartridgeKind.Gb),
             GameSystem.Gbc => ("GBC", "Game Boy Color", CartridgeKind.Gbc),
             _ => ("NDS", "Nintendo DS", CartridgeKind.Ds),
         };
@@ -261,7 +273,7 @@ public static class Injection
         return Write(r.OutputPath, r.RomPath, cia, id, notes, log);
     }
 
-    /// <summary>Makes a Game Boy Color Virtual Console CIA.</summary>
+    /// <summary>Makes a Game Boy or Game Boy Color Virtual Console CIA.</summary>
     /// <exception cref="InjectorException">An input is unusable; the message says which.</exception>
     public static InjectionResult RunGbc(GbcRequest r, IProgress<string>? log = null)
     {
@@ -276,10 +288,10 @@ public static class Injection
         log?.Report("Drawing the icon and banner");
         using var art = MakeArt(new ArtInputs
         {
-            System = GameSystem.Gbc, Title = r.Title, Picture = r.Picture, Year = r.Year, Cartridge = r.Cartridge,
+            System = r.System, Title = r.Title, Picture = r.Picture, Year = r.Year, Cartridge = r.Cartridge,
         });
 
-        var id = r.UniqueId ?? SuggestId(rom, GbcIdFirst, GbcIdLast);
+        var id = r.UniqueId ?? SuggestGameBoyId(r.System, rom);
         log?.Report("Building the CIA");
         var cia = GbcInjector.Inject(baseCia, rom, new GbcOptions { UniqueId = id, Smdh = art.Smdh, Banner = art.Banner });
         return Write(r.OutputPath, r.RomPath, cia, id, ["The CIA holds Nintendo's emulator from your base CIA: keep it for your own console."], log);

@@ -25,6 +25,8 @@ public sealed class AppSettings
 
     /// <summary>The Game Boy Color Virtual Console CIA the emulator comes from.</summary>
     public string GbcBase { get; set; } = "";
+    /// <summary>The Game Boy Virtual Console CIA the Game Boy mode builds on.</summary>
+    public string GbBase { get; set; } = "";
 
     /// <summary>The folder of the app's own data.</summary>
     public static string Folder { get; } =

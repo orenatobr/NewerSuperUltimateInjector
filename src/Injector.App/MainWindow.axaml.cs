@@ -53,7 +53,7 @@ public sealed partial class MainWindow : Window
         Opened += (_, _) => _animator.SetVisible(true);
         Closed += (_, _) => _animator.Dispose();
         PropertyChanged += (_, e) => { if (e.Property == IsVisibleProperty) _animator.SetVisible(IsVisible); };
-        VersionText.Text = $"Version {Version}. Game Boy Advance, Game Boy Color, Nintendo 64 and Nintendo DS games on the 3DS HOME Menu.";
+        VersionText.Text = $"Version {Version}. Game Boy, Game Boy Color, Game Boy Advance, Nintendo 64 and Nintendo DS games on the 3DS HOME Menu.";
         SaveCombo.ItemsSource = new[] { "Automatic (detected from the ROM)" }.Concat(Enum.GetValues<GbaSave>().Select(SaveName)).ToList();
         SaveCombo.SelectedIndex = 0;
         SettingsBox.Text = _defaultSettings;
@@ -61,9 +61,14 @@ public sealed partial class MainWindow : Window
         ModeGba.IsCheckedChanged += (_, _) => { if (ModeGba.IsChecked == true) SwitchMode(GameSystem.Gba); };
         ModeN64.IsCheckedChanged += (_, _) => { if (ModeN64.IsChecked == true) SwitchMode(GameSystem.N64); };
         ModeNds.IsCheckedChanged += (_, _) => { if (ModeNds.IsChecked == true) SwitchMode(GameSystem.Nds); };
+        ModeGb.IsCheckedChanged += (_, _) => { if (ModeGb.IsChecked == true) SwitchMode(GameSystem.Gb); };
         ModeGbc.IsCheckedChanged += (_, _) => { if (ModeGbc.IsChecked == true) SwitchMode(GameSystem.Gbc); };
-        GbcBaseBox.Text = _settings.GbcBase;
-        GbcBaseBox.TextChanged += (_, _) => { _settings.GbcBase = GbcBaseBox.Text ?? ""; AfterEdit(); };
+        GbcBaseBox.TextChanged += (_, _) =>
+        {
+            if (Mode == GameSystem.Gb) _settings.GbBase = GbcBaseBox.Text ?? "";
+            if (Mode == GameSystem.Gbc) _settings.GbcBase = GbcBaseBox.Text ?? "";
+            AfterEdit();
+        };
         GbcBaseBrowse.Click += async (_, _) => await BrowseGbcBaseAsync();
         SdFolderBox.Text = _settings.SdFolder;
         SdFolderBox.TextChanged += (_, _) => { _settings.SdFolder = SdFolderBox.Text ?? ""; AfterEdit(); };
@@ -90,10 +95,11 @@ public sealed partial class MainWindow : Window
         Cartridge.IsCheckedChanged += (_, _) => AfterEdit();
 
         _loading = true;
-        var last = _settings.Mode switch { "n64" => GameSystem.N64, "nds" => GameSystem.Nds, "gbc" => GameSystem.Gbc, _ => GameSystem.Gba };
+        var last = _settings.Mode switch { "n64" => GameSystem.N64, "nds" => GameSystem.Nds, "gbc" => GameSystem.Gbc, "gb" => GameSystem.Gb, _ => GameSystem.Gba };
         if (last == GameSystem.N64) ModeN64.IsChecked = true;
         if (last == GameSystem.Nds) ModeNds.IsChecked = true;
         if (last == GameSystem.Gbc) ModeGbc.IsChecked = true;
+        if (last == GameSystem.Gb) ModeGb.IsChecked = true;
         _loading = false;
         SwitchMode(last);
         _ = SetLabelFolderAsync(_settings.LabelFolder is { } lf && Directory.Exists(lf) ? lf : null);
@@ -135,7 +141,7 @@ public sealed partial class MainWindow : Window
         _loading = true;
         _mode = mode;
         var gba = mode == GameSystem.Gba;
-        _settings.Mode = mode switch { GameSystem.N64 => "n64", GameSystem.Nds => "nds", GameSystem.Gbc => "gbc", _ => "gba" };
+        _settings.Mode = mode switch { GameSystem.N64 => "n64", GameSystem.Nds => "nds", GameSystem.Gbc => "gbc", GameSystem.Gb => "gb", _ => "gba" };
         _romPath = null; _gba = null; _n64 = null; _nds = null; _gbc = null; _titleEdited = _outEdited = false;
         UseDefaultSettings(N64Settings.Build());
         RomPath.Text = ""; TitleBox.Text = ""; YearBox.Text = ""; OutPath.Text = ""; _autoTitle = _autoOut = ""; _outName = null; _picture = null; _lastResult = null;
@@ -145,7 +151,12 @@ public sealed partial class MainWindow : Window
         SavePanel.IsVisible = gba;
         N64Panel.IsVisible = mode == GameSystem.N64;
         NdsPanel.IsVisible = mode == GameSystem.Nds;
-        GbcPanel.IsVisible = mode == GameSystem.Gbc;
+        GbcPanel.IsVisible = GameBoy;
+        if (GameBoy)
+        {
+            GbcBaseLabel.Text = $"Base CIA (a {(mode == GameSystem.Gb ? "Game Boy" : "Game Boy Color")} Virtual Console title)";
+            GbcBaseBox.Text = mode == GameSystem.Gb ? _settings.GbBase : _settings.GbcBase;
+        }
         RomBrowseText.Text = "Browse";
         SaveHint.Text = "";
         _loading = false;
@@ -173,6 +184,7 @@ public sealed partial class MainWindow : Window
         {
             GameSystem.Gba => ("Choose a GBA ROM", "GBA ROM", new[] { "*.gba", "*.agb", "*.bin" }),
             GameSystem.N64 => ("Choose an N64 ROM", "N64 ROM", ["*.z64", "*.v64", "*.n64", "*.rom"]),
+            GameSystem.Gb => ("Choose a Game Boy ROM", "Game Boy ROM", ["*.gb"]),
             GameSystem.Gbc => ("Choose a Game Boy Color ROM", "Game Boy ROM", ["*.gbc", "*.gb"]),
             _ => ("Choose a DS ROM", "DS ROM", ["*.nds"]),
         };
@@ -235,10 +247,10 @@ public sealed partial class MainWindow : Window
                     (_gba.SaveSizeIsGuess ? " EEPROM games do not say whether they have 8 or 64 KiB: if saving fails, choose 64 KiB." : "");
                 SetDefaults(CleanTitle(stem) is { Length: > 0 } t ? t : _gba.Title);
             }
-            else if (Mode == GameSystem.Gbc)
+            else if (GameBoy)
             {
                 _gbc = GbcRomInfo.Read(data);
-                _suggestedId = Injection.SuggestId(data, Injection.GbcIdFirst, Injection.GbcIdLast);
+                _suggestedId = Injection.SuggestGameBoyId(Mode, data);
                 var code = _gbc.GameCode is { } c ? $"game code {c}, " : "";
                 SetStatus(RomDot, RomStatus, "good", $"{(_gbc.Title.Length > 0 ? _gbc.Title : "Game Boy ROM")}, {code}{data.Length / 1024.0 / 1024.0:0.##} MiB");
                 SetDefaults(CleanTitle(stem) is { Length: > 0 } t ? t : _gbc.Title);
@@ -397,8 +409,8 @@ public sealed partial class MainWindow : Window
 
         var problems = new List<string>();
         if (_romPath is null) problems.Add("choose a ROM");
-        else if ((Mode switch { GameSystem.Gba => _gba, GameSystem.N64 => _n64, GameSystem.Gbc => _gbc, _ => (object?)_nds }) is null) problems.Add("choose a usable ROM");
-        if (Mode == GameSystem.Gbc && !File.Exists(GbcBaseBox.Text?.Trim())) problems.Add("choose the base CIA");
+        else if ((Mode switch { GameSystem.Gba => _gba, GameSystem.N64 => _n64, GameSystem.Gb or GameSystem.Gbc => _gbc, _ => (object?)_nds }) is null) problems.Add("choose a usable ROM");
+        if (GameBoy && !File.Exists(GbcBaseBox.Text?.Trim())) problems.Add("choose the base CIA");
         if (string.IsNullOrWhiteSpace(TitleBox.Text)) problems.Add("type a name");
         var idBad = IdAuto.IsChecked != true && ParsedId() is null;
         if (idBad) problems.Add("fix the title ID");
@@ -489,11 +501,11 @@ public sealed partial class MainWindow : Window
                 };
                 job = () => Injection.RunGba(req, log);
             }
-            else if (Mode == GameSystem.Gbc)
+            else if (GameBoy)
             {
                 var req = new GbcRequest
                 {
-                    RomPath = _romPath!, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id,
+                    System = Mode, RomPath = _romPath!, OutputPath = OutPath.Text!.Trim(), Title = title, UniqueId = id,
                     BaseCiaPath = GbcBaseBox.Text!.Trim(), Picture = _picture, Year = year, Cartridge = Cartridge.IsChecked == true,
                 };
                 job = () => Injection.RunGbc(req, log);
@@ -556,7 +568,7 @@ public sealed partial class MainWindow : Window
 
     // ---- hooks for the self-test ---------------------------------------------------------------------------------
 
-    internal void Pick(GameSystem system) => (system switch { GameSystem.N64 => ModeN64, GameSystem.Nds => ModeNds, GameSystem.Gbc => ModeGbc, _ => ModeGba }).IsChecked = true;
+    internal void Pick(GameSystem system) => (system switch { GameSystem.N64 => ModeN64, GameSystem.Nds => ModeNds, GameSystem.Gbc => ModeGbc, GameSystem.Gb => ModeGb, _ => ModeGba }).IsChecked = true;
     internal void SetGbcBase(string path) => GbcBaseBox.Text = path;
     internal void SetTitle(string t) { TitleBox.Text = t; _titleEdited = t != _autoTitle; }
     internal void SetOutput(string p) { OutPath.Text = p; _outEdited = p != _autoOut; }
@@ -573,8 +585,9 @@ public sealed partial class MainWindow : Window
     internal Task UseLabelFolderAsync(string? folder) => SetLabelFolderAsync(folder);
     internal GameSystem ActiveMode => Mode;
     internal bool SavePanelShown => SavePanel.IsVisible && !N64Panel.IsVisible && !NdsPanel.IsVisible && !GbcPanel.IsVisible;
+    private bool GameBoy => Mode is GameSystem.Gb or GameSystem.Gbc;
     internal bool PanelShownFor(GameSystem system) =>
         SavePanel.IsVisible == (system == GameSystem.Gba) && N64Panel.IsVisible == (system == GameSystem.N64) && NdsPanel.IsVisible == (system == GameSystem.Nds)
-        && GbcPanel.IsVisible == (system == GameSystem.Gbc);
+        && GbcPanel.IsVisible == (system is GameSystem.Gb or GameSystem.Gbc);
     internal bool IconShown => IconPreview.Source is not null && BannerPreview.Source is not null;
 }

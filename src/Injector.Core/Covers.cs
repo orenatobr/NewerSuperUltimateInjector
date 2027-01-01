@@ -6,6 +6,8 @@ namespace Injector.Core;
 /// <summary>The consoles the app can inject for.</summary>
 public enum GameSystem
 {
+    /// <summary>The original Game Boy, as a Virtual Console title.</summary>
+    Gb,
     /// <summary>Game Boy Advance, as a Virtual Console title.</summary>
     Gba,
     /// <summary>Nintendo 64, through ctr64.</summary>
@@ -30,6 +32,7 @@ public static partial class Covers
     {
         var repo = system switch
         {
+            GameSystem.Gb => "Nintendo_-_Game_Boy",
             GameSystem.Gba => "Nintendo_-_Game_Boy_Advance",
             GameSystem.N64 => "Nintendo_-_Nintendo_64",
             GameSystem.Gbc => "Nintendo_-_Game_Boy_Color",

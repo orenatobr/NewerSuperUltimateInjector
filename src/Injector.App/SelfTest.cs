@@ -61,6 +61,12 @@ internal static class SelfTest
                 var n = Ncch.Parse(Cia.Parse(File.ReadAllBytes(r.Path)).Content);
                 return RomFsBuilder.Read(n.RomFs).Single(f => f.Path == "rom/rom.bin").Data.SequenceEqual(File.ReadAllBytes(gbcRom));
             });
+            Check("GB Virtual Console CIA", () =>
+            {
+                File.WriteAllBytes(gbcRom, Synthetic.GbcRom(color: false));
+                var r = Injection.RunGbc(new GbcRequest { System = GameSystem.Gb, RomPath = gbcRom, OutputPath = Path.Combine(dir, "g.cia"), Title = "Self Test", BaseCiaPath = gbcBase, Cartridge = true });
+                return Ncch.Parse(Cia.Parse(File.ReadAllBytes(r.Path)).Content).ProductCode == "DMG-P-XXXX";
+            });
         }
         finally { try { Directory.Delete(dir, true); } catch (IOException) { } }
         Console.WriteLine(failures == 0 ? "ALL OK" : $"{failures} FAILED");

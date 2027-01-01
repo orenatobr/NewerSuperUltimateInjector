@@ -28,7 +28,7 @@ internal static class UiSelfTest
 
             // Going GBA -> N64 -> GBA must leave the window in GBA mode (it stayed in N64: the radio button's event arrived while the
             // other one still looked checked).
-            foreach (var system in new[] { GameSystem.N64, GameSystem.Gba, GameSystem.Nds, GameSystem.Gbc, GameSystem.N64, GameSystem.Gba })
+            foreach (var system in new[] { GameSystem.N64, GameSystem.Gba, GameSystem.Nds, GameSystem.Gbc, GameSystem.Gb, GameSystem.N64, GameSystem.Gba })
             {
                 w.Pick(system);
                 await Task.Delay(400); await Pump();
@@ -148,6 +148,23 @@ internal static class UiSelfTest
             Shot(w, "gbc-cartridge");
             var gbcResult = await w.BuildAsync();
             Check("GBC CIA written", gbcResult is not null && Ncch.Parse(Cia.Parse(File.ReadAllBytes(gbcResult.Path)).Content).ProductCode == "CGB-P-BHRE");
+            w.SetCartridge(false);
+            var gb = Path.Combine(dir, "Hero Land (World).gb");
+            File.WriteAllBytes(gb, Synthetic.GbcRom("HERO LAND", color: false));
+            w.Pick(GameSystem.Gb);
+            await Pump();
+            w.SetGbcBase("");
+            await w.LoadRomAsync(gb);
+            w.SetOutput(Path.Combine(dir, "heroland.cia"));
+            Check("GB waits for its own base CIA", !w.CanBuild && w.Hint.Contains("base CIA") && w.TitleValue == "Hero Land");
+            w.SetGbcBase(gbcBase);
+            w.SetCartridge(true);
+            await Task.Delay(700); await Pump();
+            await ShownAsync(w);
+            Check("GB preview drawn and ready to build", w.IconShown && w.CanBuild);
+            Shot(w, "gb-cartridge");
+            var gbResult = await w.BuildAsync();
+            Check("GB CIA written", gbResult is not null && Ncch.Parse(Cia.Parse(File.ReadAllBytes(gbResult.Path)).Content).ProductCode == "DMG-P-XXXX");
             w.SetCartridge(false);
             w.Pick(GameSystem.N64);
             await Pump();
