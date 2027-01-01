@@ -46,7 +46,7 @@ public class CartridgeTests
         return ((l + r) / 2, (t + b) / 2, r - l, b - t);
     }
 
-    public static TheoryData<CartridgeKind> Kinds => new() { CartridgeKind.Gba, CartridgeKind.N64, CartridgeKind.Ds, CartridgeKind.Gbc };
+    public static TheoryData<CartridgeKind> Kinds => new() { CartridgeKind.Gba, CartridgeKind.N64, CartridgeKind.Ds, CartridgeKind.Gbc, CartridgeKind.Gb };
 
     [Theory]
     [MemberData(nameof(Kinds))]
@@ -66,7 +66,7 @@ public class CartridgeTests
         var z = mesh.Shape.Positions.Select(p => p.Z).ToArray();
         var y = mesh.Shape.Positions.Select(p => p.Y).ToArray();
         // a DS card (3.8 mm in 35) and a GBC cartridge (8 mm in 65) are thin, and the height measured here includes the plate under them
-        Assert.True(z.Max() - z.Min() > (kind is CartridgeKind.Ds or CartridgeKind.Gbc ? 0.07f : 0.12f) * (y.Max() - y.Min()), "a cartridge has a thickness");
+        Assert.True(z.Max() - z.Min() > (kind is CartridgeKind.Ds or CartridgeKind.Gbc or CartridgeKind.Gb ? 0.07f : 0.12f) * (y.Max() - y.Min()), "a cartridge has a thickness");
         Assert.All(mesh.Shape.TexCoords[0]!, uv => { Assert.InRange(uv.X, 0, 1); Assert.InRange(uv.Y, 0, 1); });
 
         var anim = Assert.Single(model.Animations);
@@ -136,6 +136,7 @@ public class CartridgeTests
     [InlineData(CartridgeKind.N64)]
     [InlineData(CartridgeKind.Ds)]
     [InlineData(CartridgeKind.Gbc)]
+    [InlineData(CartridgeKind.Gb)]
     public void The_back_of_the_cartridge_shows_its_label_and_screws_when_it_turns(CartridgeKind kind)
     {
         using var label = Colors();
@@ -177,6 +178,21 @@ public class CartridgeTests
         var body = mesh.Shape.SubMeshes[0].Triangles.Select(i => mesh.Shape.Positions[i]).ToList();
         var (w, h) = (body.Max(p => p.X) - body.Min(p => p.X), body.Max(p => p.Y) - body.Min(p => p.Y));
         Assert.InRange(w / h, 0.82f, 0.93f);   // 57 mm wide, 65 mm tall
+    }
+
+    [Fact]
+    public void The_GB_cartridge_is_the_GBC_one_with_its_top_right_corner_cut_out()
+    {
+        using var label = new SKBitmap(8, 8);
+        bool Corner(CartridgeKind kind)
+        {
+            var mesh = Assert.Single(Assert.Single(new Cgfx(CartridgeBanner.BuildModel(kind, label, "My Game", "2001")).Models()).Meshes);
+            var body = mesh.Shape.SubMeshes[0].Triangles.Select(i => mesh.Shape.Positions[i]).ToList();
+            float right = body.Max(p => p.X), top = body.Max(p => p.Y), height = top - body.Min(p => p.Y);
+            return body.Any(p => p.X > right - 0.05f * height && p.Y > top - 0.03f * height);
+        }
+        Assert.False(Corner(CartridgeKind.Gb));
+        Assert.True(Corner(CartridgeKind.Gbc));
     }
 
     [Fact]

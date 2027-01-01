@@ -2,7 +2,7 @@ using Injector.Core.Formats;
 
 namespace Injector.Core.Gbc;
 
-/// <summary>What to change in a Game Boy Color Virtual Console CIA.</summary>
+/// <summary>What to change in a Game Boy or Game Boy Color Virtual Console CIA.</summary>
 public sealed class GbcOptions
 {
     /// <summary>20-bit unique part of the title ID (the 3DS tells titles apart by it).</summary>
@@ -16,7 +16,7 @@ public sealed class GbcOptions
 }
 
 /// <summary>
-/// Injects a Game Boy Color ROM into a Virtual Console CIA, as New Super Ultimate Injector does. The emulator is Nintendo's and
+/// Injects a Game Boy or Game Boy Color ROM into a Virtual Console CIA, as New Super Ultimate Injector does. The emulator is Nintendo's and
 /// is not part of this app: it comes from a CIA the user gives, and everything in it but the game, the art and the IDs is kept.
 /// </summary>
 public static class GbcInjector
@@ -25,7 +25,7 @@ public static class GbcInjector
     public const string RomPath = "rom/rom.bin";
 
     /// <summary>Builds the CIA.</summary>
-    /// <param name="templateCia">A Game Boy Color Virtual Console CIA with decrypted content.</param>
+    /// <param name="templateCia">A Game Boy or Game Boy Color Virtual Console CIA with decrypted content.</param>
     /// <param name="rom">The ROM image.</param>
     /// <param name="o">What to change.</param>
     /// <exception cref="InjectorException">The template or the ROM cannot be used.</exception>
@@ -37,7 +37,7 @@ public static class GbcInjector
         var files = ncch.RomFs.Length == 0 ? [] : RomFsBuilder.Read(ncch.RomFs);
         var at = files.FindIndex(f => f.Path == RomPath);
         if (at < 0)
-            throw new InjectorException($"The base CIA is not a Game Boy Color Virtual Console title (it has no {RomPath}).");
+            throw new InjectorException($"The base CIA is not a Game Boy or Game Boy Color Virtual Console title (it has no {RomPath}).");
         files[at] = (RomPath, rom);
         ncch.RomFs = RomFsBuilder.Build(files);
         if (o.Smdh is { } smdh) ncch.ExeFs.Set("icon", smdh);
@@ -46,7 +46,7 @@ public static class GbcInjector
         var tid = TitleIds.Make(ncch.ProgramId, o.UniqueId);
         TitleIds.PatchExHeader(ncch.ExHeader, tid);
         ncch.ProgramId = ncch.PartitionId = tid;
-        ncch.ProductCode = "CGB-P-" + (info.GameCode ?? "XXXX");
+        ncch.ProductCode = ((rom[0x143] & 0x80) != 0 ? "CGB-P-" : "DMG-P-") + (info.GameCode ?? "XXXX");
 
         cia.Content = ncch.Build();
         cia.Seal(tid, TitleIds.SaveDataSize(ncch.ExHeader));

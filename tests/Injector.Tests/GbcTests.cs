@@ -19,6 +19,16 @@ public class GbcTests
     }
 
     [Fact]
+    public void A_rom_with_the_logo_and_a_wrong_checksum_is_read()
+    {
+        var rom = Synthetic.GbcRom("KONG LAND", color: false);
+        rom[0x14D]++;
+        Assert.Throws<InjectorException>(() => GbcRomInfo.Read(rom));
+        new byte[] { 0xCE, 0xED, 0x66, 0x66 }.CopyTo(rom, 0x104);
+        Assert.Equal("KONG LAND", GbcRomInfo.Read(rom).Title);
+    }
+
+    [Fact]
     public void Only_the_game_the_art_and_the_ids_change()
     {
         var template = Synthetic.GbcTemplate();
@@ -51,6 +61,39 @@ public class GbcTests
             GbcInjector.Inject(Synthetic.GbaTemplate(), Synthetic.GbcRom(), new GbcOptions { UniqueId = 1 }));
         Assert.Contains("Game Boy Color", e.Message);
     }
+
+    [Fact]
+    public void An_original_game_boy_job_gets_its_own_ids_and_product_code()
+    {
+        var dir = Directory.CreateTempSubdirectory("gb-").FullName;
+        try
+        {
+            var rom = Path.Combine(dir, "Land (World).gb");
+            var template = Path.Combine(dir, "base.cia");
+            File.WriteAllBytes(rom, Synthetic.GbcRom("LAND", color: false));
+            File.WriteAllBytes(template, Synthetic.GbcTemplate());
+            var result = Injection.RunGbc(new GbcRequest { System = GameSystem.Gb, RomPath = rom, OutputPath = Path.Combine(dir, "out.cia"), Title = "Land", BaseCiaPath = template, Cartridge = true });
+            Assert.InRange(result.UniqueId, Injection.GbIdFirst, Injection.GbIdLast);
+            Assert.Equal("DMG-P-XXXX", Ncch.Parse(Cia.Parse(File.ReadAllBytes(result.Path)).Content).ProductCode);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Theory]
+    [InlineData(1, "Land (USA, Europe)", "WLD")]
+    [InlineData(0, "Land (World)", "WLD")]   // early world releases carry the byte of Japan
+    [InlineData(0, "Land (Japan)", "JPN")]
+    public void A_game_boy_file_name_says_the_region(int destination, string stem, string region)
+    {
+        var rom = Synthetic.GbcRom("LAND", color: false);
+        rom[0x14A] = (byte)destination;
+        rom[0x14D] = (byte)(rom[0x14D] + 1 - destination);   // keep the header checksum right
+        Assert.Equal($"[CIA][GB] Land ({region}) (Rev 0).cia", Injection.OutputFileName(GameSystem.Gb, rom, stem));
+    }
+
+    [Fact]
+    public void Original_game_boy_covers_come_from_its_own_collection() =>
+        Assert.All(Covers.Urls(GameSystem.Gb, "Tetris (World)"), u => Assert.Contains("Nintendo_-_Game_Boy/", u));
 
     [Theory]
     [InlineData(28, 4)]   // the first file names itself as its next sibling

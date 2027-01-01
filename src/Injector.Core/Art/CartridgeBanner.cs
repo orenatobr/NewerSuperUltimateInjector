@@ -15,6 +15,8 @@ public enum CartridgeKind
     Ds,
     /// <summary>A Game Boy Color cartridge: matte grey plastic, a little taller than wide.</summary>
     Gbc,
+    /// <summary>An original Game Boy cartridge.</summary>
+    Gb,
 }
 
 /// <summary>
@@ -32,7 +34,7 @@ public static class CartridgeBanner
     public static int LabelHeightOf(CartridgeKind kind) => kind == CartridgeKind.Gba ? 120 : 160;
 
     /// <summary>Width in texture pixels of the label region: a GBA label is 2:1 (as on the real cartridge), an N64 and a DS label are nearly square (taller than wide), a Game Boy Color label is a little wider than tall.</summary>
-    public static int LabelWidthOf(CartridgeKind kind) => kind switch { CartridgeKind.Gba => 240, CartridgeKind.N64 => 140, CartridgeKind.Gbc => 190, _ => 144 };
+    public static int LabelWidthOf(CartridgeKind kind) => kind switch { CartridgeKind.Gba => 240, CartridgeKind.N64 => 140, CartridgeKind.Gbc or CartridgeKind.Gb => 190, _ => 144 };
 
     // The DS label leaves this region of the atlas free (x, y, width, height): the contacts on the back of the card are drawn there.
     private const int ContactsX = 146, ContactsWidth = 108, ContactsHeight = 40;
@@ -122,7 +124,23 @@ public static class CartridgeBanner
         Vector4[]? Marks = null, Vector2[][]? Decals = null, int DarkFrom = 1, Vector4 Back = default, Vector4[]? BackMarks = null, Vector4? BackColumn = null, int MarkCell = CellDark,
         float CutBottomLeft = 0, Vector4? Contacts = null);
 
-    private static Shape ShapeOf(CartridgeKind kind) => kind == CartridgeKind.Gbc
+    private static Shape ShapeOf(CartridgeKind kind) => kind == CartridgeKind.Gb
+        // the original Game Boy cartridge, from a photo of one beside a Color one: the same moulding with the top right corner cut
+        // out, where the console's power switch locks it in
+        ? ShapeOf(CartridgeKind.Gbc) with
+        {
+            Pieces =
+            [
+                [new(-6.9f, -8.1f), new(6.9f, -8.1f), new(7.1f, -7.9f), new(7.1f, 7.2f), new(-7.0143f, 7.2f), new(-7.1f, 6.9f), new(-7.1f, -7.9f)],
+                [new(-7.0143f, 7.2f), new(5.6f, 7.2f), new(5.6f, 8.1f), new(-6.4f, 8.1f), new(-6.9f, 7.6f)],
+            ],
+            Outline =
+            [
+                new(-6.9f, -8.1f), new(6.9f, -8.1f), new(7.1f, -7.9f), new(7.1f, 7.2f), new(5.6f, 7.2f), new(5.6f, 8.1f),
+                new(-6.4f, 8.1f), new(-6.9f, 7.6f), new(-7.0143f, 7.2f), new(-7.1f, 6.9f), new(-7.1f, -7.9f),
+            ],
+        }
+        : kind == CartridgeKind.Gbc
         // Game Boy Color cartridge (57 x 65 x 8 mm, 14.2 x 16.2 x 2.1 here), measured on a photo of a real one: rounded top
         // corners, a recessed band across the top (the real one has its lettering there, left out), grip ridges on both sides of
         // it, a label a little wider than tall and an arrow under it. One screw in the middle of the back.
@@ -546,7 +564,7 @@ public static class CartridgeBanner
             Cell(c, CellWallShade, Scale(40, 1f), Scale(30, 1f));
             Cell(c, CellDecal, Scale(56, 1f), Scale(70, 1f));
         }
-        else if (kind == CartridgeKind.Gbc)
+        else if (kind is CartridgeKind.Gbc or CartridgeKind.Gb)
         {
             // the matte grey plastic of the classic cartridge, lighter than the GBA's
             Cell(c, CellFront, new SKColor(153, 153, 153), new SKColor(136, 136, 136));
@@ -602,7 +620,7 @@ public static class CartridgeBanner
         return art;
     }
 
-    private static string TagOf(CartridgeKind kind) => kind switch { CartridgeKind.Gba => "GBA", CartridgeKind.N64 => "N64", CartridgeKind.Gbc => "GBC", _ => "NDS" };
+    private static string TagOf(CartridgeKind kind) => kind switch { CartridgeKind.Gba => "GBA", CartridgeKind.N64 => "N64", CartridgeKind.Gbc => "GBC", CartridgeKind.Gb => "GB", _ => "NDS" };
 
     /// <summary>The contacts of a DS card: a dark slot with seventeen gold pins.</summary>
     private static void DrawContacts(SKCanvas c)
@@ -625,7 +643,7 @@ public static class CartridgeBanner
     private static void DrawBack(SKCanvas c, CartridgeKind kind, string title, string? year)
     {
         var plain = kind != CartridgeKind.N64; // GBA, GBC and DS: lines in the plastic itself, no sticker
-        var pale = kind == CartridgeKind.Gbc; // the grey GBC plastic: the back keeps its colour and the lettering is darker
+        var pale = kind is CartridgeKind.Gbc or CartridgeKind.Gb; // the grey Game Boy plastic: the back keeps its colour and the lettering is darker
         var aspect = BackAspect(ShapeOf(kind));
         var (w, h) = (AtlasWidth, (int)MathF.Round(AtlasWidth / aspect));
         using var art = new SKBitmap(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul);

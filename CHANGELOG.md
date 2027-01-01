@@ -5,6 +5,19 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.15.0] - 2027-01-01
+
+### Added
+
+- **Game Boy mode**, like the Game Boy Color one: the ROM goes into a Game Boy Virtual Console title you give, with its own
+  icon, banner and title ID. It remembers its own base CIA, whose settings (the Game Boy colour palette) are kept. Checked by unit
+  tests and the self tests.
+- A 3D Game Boy cartridge banner, in matte grey plastic, with the notched corner of the original.
+
+### Fixed
+
+- A ROM whose header checksum is wrong, as some official Virtual Console games are, is no longer refused.
+
 ## [1.14.0] - 2027-01-01
 
 ### Added

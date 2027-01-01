@@ -20,8 +20,9 @@ public sealed record GbcRomInfo(string Title, string? GameCode, byte Revision, b
             throw new InjectorException("A Game Boy ROM is 32 KiB to 8 MiB and a power of two; this file is not.");
         byte check = 0;
         for (var i = 0x134; i < 0x14D; i++) check = (byte)(check - rom[i] - 1);
-        if (check != rom[0x14D])
-            throw new InjectorException("This is not a Game Boy ROM: the checksum of its header does not match.");
+        // Some official Virtual Console games carry a wrong checksum, so the first bytes of the boot logo are enough too.
+        if (check != rom[0x14D] && !rom.AsSpan(0x104, 4).SequenceEqual<byte>([0xCE, 0xED, 0x66, 0x66]))
+            throw new InjectorException("This is not a Game Boy ROM: its header has neither the logo nor a matching checksum.");
 
         // A Color game may end the name early and keep its code in the last four bytes before the Color flag.
         var code = Encoding.ASCII.GetString(rom, 0x13F, 4);
