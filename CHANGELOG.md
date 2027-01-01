@@ -5,6 +5,14 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.17.0] - 2027-01-01
+
+### Changed
+
+- With the 3D cartridge, the box art that **Download** finds for a Game Boy, Game Boy Color or GBA game is fitted to the label: the
+  console's name down the side of the box (and, on GBA, the seals along the bottom) is taken off, and the art is kept whole, with
+  blurred sides. Your own pictures and the other consoles are cropped as before.
+
 ## [1.16.0] - 2027-01-01
 
 ### Added
