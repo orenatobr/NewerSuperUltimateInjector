@@ -249,16 +249,16 @@ public class CoverTests
     }
 
     // a square box: the console's name down the left side (red), the art (green) and, on GBA, the seals along the bottom (blue)
-    private static byte[] BoxArt(double spine, double art = 1, int width = 500)
+    private static byte[] BoxArt(double spine, double art = 1, int width = 500, int height = 500)
     {
-        using var b = new SKBitmap(width, 500);
+        using var b = new SKBitmap(width, height);
         using (var c = new SKCanvas(b))
         {
             c.Clear(SKColors.Lime);
             using var red = new SKPaint { Color = SKColors.Red };
             using var blue = new SKPaint { Color = SKColors.Blue };
-            c.DrawRect(0, (int)(500 * art), width, 500, blue);
-            c.DrawRect(0, 0, (int)(width * spine), 500, red);
+            c.DrawRect(0, (int)(height * art), width, height, blue);
+            c.DrawRect(0, 0, (int)(width * spine), height, red);
         }
         using var data = b.Encode(SKEncodedImageFormat.Png, 100);
         return data.ToArray();
@@ -290,6 +290,11 @@ public class CoverTests
         Assert.Same(square, Covers.LabelArt(square, GameSystem.Nds));
         Assert.Same(tall, Covers.LabelArt(tall, GameSystem.Gba));
         Assert.Same(junk, Covers.LabelArt(junk, GameSystem.Gba));
+        // too small to leave any art, or far bigger than a box art
+        var dot = BoxArt(0, width: 1, height: 1);
+        var huge = BoxArt(0.2, width: 3000, height: 3000);
+        Assert.Same(dot, Covers.LabelArt(dot, GameSystem.Gba));
+        Assert.Same(huge, Covers.LabelArt(huge, GameSystem.Gba));
     }
 
     [Fact]

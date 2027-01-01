@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using Injector.Core.Art;
+using Injector.Core.Formats;
 using SkiaSharp;
 
 namespace Injector.Core;
@@ -93,10 +94,12 @@ public static partial class Covers
             _ => (0f, 0f, default(CartridgeKind)),
         };
         if (spine == 0) return boxArt;
-        using var bytes = SKData.CreateCopy(boxArt);
-        using var codec = SKCodec.Create(bytes); // null for what is not a picture, where SKBitmap.Decode would throw
-        using var box = codec is null ? null : SKBitmap.Decode(codec);
-        if (box is null || Math.Abs((float)box.Width / box.Height - 1) > 0.1f) return boxArt;
+        SKBitmap decoded;
+        try { decoded = Images.Decode(boxArt); } // refuses a picture with too many pixels before unpacking it
+        catch (InjectorException) { return boxArt; } // whoever reads the picture next says what is wrong with it
+        using var box = decoded;
+        // libretro's boxes are 512 pixels; far outside that it is not a box art to rework
+        if (box.Height is < 64 or > 2048 || Math.Abs((float)box.Width / box.Height - 1) > 0.1f) return boxArt;
 
         var left = (int)(box.Width * spine);
         using var art = new SKBitmap(box.Width - left, (int)(box.Height * keep));
