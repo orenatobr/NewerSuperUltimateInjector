@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace Injector.Core;
@@ -56,14 +57,24 @@ public static partial class Covers
         {
             try
             {
-                using var r = await http.GetAsync(url, ct);
-                if (!r.IsSuccessStatusCode || r.Content.Headers.ContentLength > MaxBytes) continue;
-                var data = await r.Content.ReadAsByteArrayAsync(ct);
-                if (data.Length is > 8 and <= (int)MaxBytes && data[0] == 0x89 && data[1] == 'P') return data;
+                var data = await GetAsync(http, url, ct);
+                // a second name of a game is a link in the repository, served as the text of the target's file name
+                if (data is { Length: <= 256 } && Encoding.UTF8.GetString(data) is var alias && alias.EndsWith(".png", StringComparison.Ordinal)
+                    && alias.IndexOfAny(['/', '\\']) < 0)
+                    data = await GetAsync(http, url[..(url.LastIndexOf('/') + 1)] + Uri.EscapeDataString(alias), ct);
+                if (data is { Length: > 8 } && data[0] == 0x89 && data[1] == 'P') return data;
             }
             catch (HttpRequestException) { }
         }
         return null;
+    }
+
+    private static async Task<byte[]?> GetAsync(HttpClient http, string url, CancellationToken ct)
+    {
+        using var r = await http.GetAsync(url, ct);
+        if (!r.IsSuccessStatusCode || r.Content.Headers.ContentLength > MaxBytes) return null;
+        var data = await r.Content.ReadAsByteArrayAsync(ct);
+        return data.Length <= MaxBytes ? data : null;
     }
 
     [GeneratedRegex(@"\s*\((Rev \d+|v\d[\d.]*|Beta[^)]*|Proto[^)]*)\)")]

@@ -15,6 +15,11 @@ project uses [semantic versioning](https://semver.org/).
   self tests.
 - A 3D Game Boy Color cartridge banner, in matte grey plastic.
 
+### Fixed
+
+- **Download** follows a game's second name in libretro-thumbnails (a link file), instead of finding nothing.
+- A RomFS whose tables loop is refused instead of hanging the app.
+
 ## [1.13.0] - 2026-12-31
 
 ### Added

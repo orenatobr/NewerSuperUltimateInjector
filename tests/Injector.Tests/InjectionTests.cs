@@ -211,6 +211,24 @@ public class CoverTests
         Assert.Null(none);
     }
 
+    [Fact]
+    public async Task Download_follows_a_libretro_alias_to_its_picture()
+    {
+        // libretro keeps a second name of a game as a small file that holds the file name of the picture
+        var calls = new List<string>();
+        var handler = new Stub(u =>
+        {
+            calls.Add(u);
+            return u.Contains("Real") // Uri.ToString() shows the name unescaped
+                ? new HttpResponseMessage { Content = new ByteArrayContent([0x89, (byte)'P', (byte)'N', (byte)'G', 13, 10, 26, 10, 1]) }
+                : new HttpResponseMessage { Content = new StringContent("Real Name (USA).png") };
+        });
+        var data = await Covers.TryDownloadAsync(new HttpClient(handler), GameSystem.Gbc, "Other Name (USA)", cover: true);
+        Assert.NotNull(data);
+        Assert.Equal(2, calls.Count);
+        Assert.Contains("Named_Boxarts/Real", calls[1]);
+    }
+
     private sealed class Stub(Func<string, HttpResponseMessage> f) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => Task.FromResult(f(request.RequestUri!.ToString()));
