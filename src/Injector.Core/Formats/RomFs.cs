@@ -188,35 +188,36 @@ public static class RomFsBuilder
         int dirMeta = (int)Bin.U32(l3, 12), fileMeta = (int)Bin.U32(l3, 28), data = (int)Bin.U32(l3, 36);
         var result = new List<(string, byte[])>();
 
-        string DirPath(uint off)
+        // The offsets come from the file: one that was already used is a loop, and no real image nests this deep or lists more
+        // bytes than it holds.
+        var dirs = new HashSet<uint> { 0 };
+        var files = new HashSet<uint>();
+        long total = 0;
+        var pending = new Stack<(uint Off, string Path, int Depth)>();
+        pending.Push((0, "", 0));
+        string Name(int at, int lengthAt) => Encoding.Unicode.GetString(l3.AsSpan(at, (int)Bin.U32(l3, lengthAt)));
+        static InjectorException Broken() => new("The RomFS tables are broken (they loop or overlap).");
+        while (pending.TryPop(out var dir))
         {
-            if (off == 0) return "";
-            var o = dirMeta + (int)off;
-            var name = Encoding.Unicode.GetString(l3.AsSpan(o + 24, (int)Bin.U32(l3, o + 20)));
-            var parent = DirPath(Bin.U32(l3, o));
-            return parent.Length == 0 ? name : parent + "/" + name;
-        }
-
-        void Files(uint off, string dir)
-        {
-            while (off != None)
+            var d = dirMeta + (int)dir.Off;
+            for (var off = Bin.U32(l3, d + 12); off != None; off = Bin.U32(l3, fileMeta + (int)off + 4))
             {
                 var o = fileMeta + (int)off;
-                var name = Encoding.Unicode.GetString(l3.AsSpan(o + 32, (int)Bin.U32(l3, o + 28)));
                 var size = (int)Bin.U64(l3, o + 16);
                 var at = data + (int)Bin.U64(l3, o + 8);
-                result.Add((dir.Length == 0 ? name : dir + "/" + name, l3[at..(at + size)]));
-                off = Bin.U32(l3, o + 4);
+                if (!files.Add(off) || (total += size) > l3.Length) throw Broken();
+                var name = Name(o + 32, o + 28);
+                result.Add((dir.Path.Length == 0 ? name : dir.Path + "/" + name, l3[at..(at + size)]));
             }
+            var children = new List<(uint, string, int)>();
+            for (var c = Bin.U32(l3, d + 8); c != None; c = Bin.U32(l3, dirMeta + (int)c + 4))
+            {
+                if (!dirs.Add(c) || dir.Depth >= 64) throw Broken();
+                var name = Name(dirMeta + (int)c + 24, dirMeta + (int)c + 20);
+                children.Add((c, dir.Path.Length == 0 ? name : dir.Path + "/" + name, dir.Depth + 1));
+            }
+            for (var k = children.Count - 1; k >= 0; k--) pending.Push(children[k]); // first child first, as the tables list them
         }
-
-        void Walk(uint off)
-        {
-            var o = dirMeta + (int)off;
-            Files(Bin.U32(l3, o + 12), DirPath(off));
-            for (var c = Bin.U32(l3, o + 8); c != None; c = Bin.U32(l3, dirMeta + (int)c + 4)) Walk(c);
-        }
-        Walk(0);
         return result;
     }
 }

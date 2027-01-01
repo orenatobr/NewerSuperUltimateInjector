@@ -53,6 +53,19 @@ public class GbcTests
     }
 
     [Theory]
+    [InlineData(28, 4)]   // the first file names itself as its next sibling
+    [InlineData(12, 8)]   // the root directory names itself as its first child
+    public void A_base_whose_romfs_tables_loop_is_refused(int tableField, int entryField)
+    {
+        var image = RomFsBuilder.Build([("rom/rom.bin", new byte[16]), ("a.bin", new byte[16])]);
+        var level3 = Bin.Align(0x60 + (int)Bin.U32(image, 8), 0x1000);
+        var entry = level3 + (int)Bin.U32(image, level3 + tableField);
+        Bin.Put32(image, entry + entryField, 0);
+        var e = Assert.Throws<InjectorException>(() => RomFsBuilder.Read(image));
+        Assert.Contains("loop", e.Message);
+    }
+
+    [Theory]
     [InlineData("BAAE", 0, "USA")]
     [InlineData("BAAP", 0, "EUR")]
     [InlineData("BAAJ", 1, "JPN")]
