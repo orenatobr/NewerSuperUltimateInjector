@@ -5,6 +5,16 @@ project uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.15.1] - 2027-01-01
+
+### Changed
+
+- The top of the Game Boy and Game Boy Color cartridge banners is a moulded recess with round ends, no longer a flat plate.
+
+### Fixed
+
+- Game Boy titles had the same ID range as GBA ones, so one could replace the other on the console. They now use 0x70000 to 0x7FFFF.
+
 ## [1.15.0] - 2027-01-01
 
 ### Added
